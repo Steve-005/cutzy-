@@ -414,10 +414,11 @@ export default {
     try {
       return await handle(request, env);
     } catch (error) {
-      console.error("CUTZY API error:", error);
+      console.error("CUTZY API ERROR:", error.stack || error.message || error);
 
       return response({
-        error: "Internal server error"
+        error: "Internal server error",
+        details: error.message || String(error)
       }, 500);
     }
   }
