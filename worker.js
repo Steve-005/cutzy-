@@ -394,7 +394,143 @@ async function handle(request, env) {
       status: body.status
     });
   }
+// CUSTOMER REGISTRATION
 
+if (path === "/api/customers/register" && method === "POST") {
+  const body = await request.json();
+
+  if (
+    typeof body.name !== "string" ||
+    body.name.trim().length < 2 ||
+    typeof body.phone !== "string" ||
+    !/^\+?[0-9]{10,15}$/.test(body.phone) ||
+    typeof body.password !== "string" ||
+    body.password.length < 12
+  ) {
+    return response({
+      error: "Valid name, phone and password of at least 12 characters required"
+    }, 400);
+  }
+
+  const email = typeof body.email === "string" && body.email.trim()
+    ? body.email.trim().toLowerCase()
+    : null;
+
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return response({ error: "Invalid email address" }, 400);
+  }
+
+  const passwordHash = await hashPassword(body.password);
+
+  try {
+    const result = await env.DB.prepare(`
+      INSERT INTO customers
+      (name, phone, email, password_hash)
+      VALUES (?, ?, ?, ?)
+    `).bind(
+      body.name.trim(),
+      body.phone,
+      email,
+      passwordHash
+    ).run();
+
+    return response({
+      success: true,
+      message: "Customer registered successfully",
+      customerId: result.meta.last_row_id
+    }, 201);
+
+  } catch {
+    return response({
+      error: "Phone number or email already registered"
+    }, 409);
+  }
+}
+
+
+// CUSTOMER LOGIN
+
+if (path === "/api/customers/login" && method === "POST") {
+  const body = await request.json();
+
+  const identifier = typeof body.identifier === "string"
+    ? body.identifier.trim()
+    : "";
+
+  if (!identifier || typeof body.password !== "string") {
+    return response({
+      error: "Identifier and password required"
+    }, 400);
+  }
+
+  const customer = await env.DB.prepare(`
+    SELECT * FROM customers
+    WHERE phone = ? OR email = ?
+  `).bind(
+    identifier,
+    identifier.toLowerCase()
+  ).first();
+
+  if (
+    !customer ||
+    !(await verifyPassword(body.password, customer.password_hash))
+  ) {
+    return response({
+      error: "Invalid credentials"
+    }, 401);
+  }
+
+  const token = await createSession(
+    env,
+    customer.id,
+    "customer"
+  );
+
+  return response({
+    success: true,
+    token,
+    customer: {
+      id: customer.id,
+      name: customer.name,
+      phone: customer.phone,
+      email: customer.email
+    }
+  });
+}
+
+
+// CUSTOMER PROFILE
+
+if (path === "/api/customers/me" && method === "GET") {
+  const customer = await authenticate(
+    request,
+    env,
+    "customer"
+  );
+
+  if (!customer) {
+    return response({
+      error: "Customer authentication required"
+    }, 401);
+  }
+
+  const profile = await env.DB.prepare(`
+    SELECT id, name, phone, email, created_at
+    FROM customers
+    WHERE id = ?
+  `).bind(customer.user_id).first();
+
+  if (!profile) {
+    return response({
+      error: "Customer not found"
+    }, 404);
+  }
+
+  return response({
+    success: true,
+    customer: profile
+  });
+}
   // UNKNOWN API ROUTE
 
   if (path.startsWith("/api/")) {
