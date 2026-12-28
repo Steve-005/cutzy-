@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Join CUTZY | Barber Registration</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 25px 15px;
+    background: #101010;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+
+.container {
+    max-width: 450px;
+    margin: 30px auto;
+    padding: 25px;
+    background: #1c1c1c;
+    border-radius: 15px;
+}
+
+h1 {
+    text-align: center;
+    color: #d4a853;
+}
+
+.subtitle {
+    text-align: center;
+    color: #aaa;
+    margin-bottom: 25px;
+}
+
+label {
+    display: block;
+    margin-top: 15px;
+    margin-bottom: 7px;
+}
+
+input, textarea {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #444;
+    border-radius: 7px;
+    background: #292929;
+    color: white;
+    font-size: 15px;
+}
+
+button {
+    width: 100%;
+    margin-top: 25px;
+    padding: 15px;
+    border: none;
+    border-radius: 8px;
+    background: #d4a853;
+    color: black;
+    font-weight: bold;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.6;
+}
+
+#message {
+    margin-top: 20px;
+    text-align: center;
+    line-height: 1.5;
+}
+
+.back {
+    display: block;
+    text-align: center;
+    color: #d4a853;
+    margin-top: 20px;
+    text-decoration: none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>CUTZY.</h1>
+
+<p class="subtitle">
+Join our professional barber network.
+</p>
+
+<form id="registerForm">
+
+<label>Full Name</label>
+<input type="text" name="name" required minlength="2">
+
+<label>Email Address</label>
+<input type="email" name="email" required>
+
+<label>Phone Number</label>
+<input type="tel" name="phone"
+placeholder="9876543210"
+pattern="[+]?[0-9]{10,15}"
+required>
+
+<label>Password</label>
+<input type="password" name="password"
+minlength="12" required>
+
+<label>Years of Experience</label>
+<input type="number" name="experience"
+min="0" step="1" value="0">
+
+<label>City / Location</label>
+<input type="text" name="location"
+placeholder="Enter your city">
+
+<label>About Yourself</label>
+<textarea name="bio" rows="4"
+placeholder="Describe your barbering experience and skills"></textarea>
+
+<button type="submit" id="submitBtn">
+SUBMIT APPLICATION
+</button>
+
+</form>
+
+<div id="message" role="status"></div>
+
+<a href="/" class="back">← Back to Home</a>
+
+</div>
+
+<script>
+const form = document.getElementById("registerForm");
+
+form.addEventListener("submit", async function(e) {
+
+    e.preventDefault();
+
+    const data = new FormData(form);
+
+    const body = {
+        name: data.get("name").trim(),
+        email: data.get("email").trim(),
+        phone: data.get("phone").trim(),
+        password: data.get("password"),
+        experience: Number(data.get("experience") || 0),
+        location: data.get("location").trim(),
+        bio: data.get("bio").trim()
+    };
+
+    const button = document.getElementById("submitBtn");
+    const message = document.getElementById("message");
+
+    button.disabled = true;
+    button.textContent = "SUBMITTING...";
+    message.textContent = "";
+
+    try {
+
+        const response = await fetch(
+            "/api/barbers/register",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(body)
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || "Registration failed");
+        }
+
+        message.style.color = "#4ade80";
+
+        message.textContent =
+            "Application submitted successfully! Your account is awaiting admin approval.";
+
+        form.reset();
+
+    } catch (error) {
+
+        message.style.color = "#ff7777";
+        message.textContent = error.message;
+
+    } finally {
+
+        button.disabled = false;
+        button.textContent = "SUBMIT APPLICATION";
+
+    }
+
+});
+</script>
+
+</body>
+</html>
