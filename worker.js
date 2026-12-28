@@ -923,6 +923,140 @@ async function handle(request, env) {
       commission_rate: commissionRate
     }, 201);
   }
+    // =====================================
+  // BARBER BOOKING MANAGEMENT APIs
+  // =====================================
+
+  // VIEW BARBER BOOKINGS
+  if (path === "/api/barbers/bookings" && method === "GET") {
+
+    const barber = await authenticate(
+      request,
+      env,
+      "barber"
+    );
+
+    if (!barber) {
+      return response({
+        error: "Barber authentication required"
+      }, 401);
+    }
+
+    const bookings = await env.DB.prepare(`
+      SELECT
+        bk.id,
+        bk.customer_id,
+        c.name AS customer_name,
+        c.phone AS customer_phone,
+        bk.barber_id,
+        bk.service_id,
+        s.service_name,
+        bk.booking_date,
+        bk.booking_time,
+        bk.address,
+        bk.payment_method,
+        bk.status,
+        bk.total_amount,
+        bk.commission,
+        bk.created_at
+      FROM bookings bk
+      JOIN customers c ON c.id = bk.customer_id
+      JOIN services s ON s.id = bk.service_id
+      WHERE bk.barber_id = ?
+      ORDER BY bk.created_at DESC
+    `).bind(barber.user_id).all();
+
+    return response({
+      success: true,
+      bookings: bookings.results
+    });
+  }
+
+  // ACCEPT BOOKING
+  if (
+    path.match(/^\/api\/barbers\/bookings\/\d+\/accept$/) &&
+    method === "PUT"
+  ) {
+
+    const barber = await authenticate(
+      request,
+      env,
+      "barber"
+    );
+
+    if (!barber) {
+      return response({
+        error: "Barber authentication required"
+      }, 401);
+    }
+
+    const bookingId = Number(path.split("/")[4]);
+
+    const result = await env.DB.prepare(`
+      UPDATE bookings
+      SET status = 'accepted'
+      WHERE id = ?
+      AND barber_id = ?
+      AND status = 'pending'
+    `).bind(
+      bookingId,
+      barber.user_id
+    ).run();
+
+    if (!result.meta.changes) {
+      return response({
+        error: "Pending booking not found"
+      }, 404);
+    }
+
+    return response({
+      success: true,
+      message: "Booking accepted successfully"
+    });
+  }
+
+  // REJECT BOOKING
+  if (
+    path.match(/^\/api\/barbers\/bookings\/\d+\/reject$/) &&
+    method === "PUT"
+  ) {
+
+    const barber = await authenticate(
+      request,
+      env,
+      "barber"
+    );
+
+    if (!barber) {
+      return response({
+        error: "Barber authentication required"
+      }, 401);
+    }
+
+    const bookingId = Number(path.split("/")[4]);
+
+    const result = await env.DB.prepare(`
+      UPDATE bookings
+      SET status = 'rejected'
+      WHERE id = ?
+      AND barber_id = ?
+      AND status = 'pending'
+    `).bind(
+      bookingId,
+      barber.user_id
+    ).run();
+
+    if (!result.meta.changes) {
+      return response({
+        error: "Pending booking not found"
+      }, 404);
+    }
+
+    return response({
+      success: true,
+      message: "Booking rejected successfully"
+    });
+  }
 
   // UNKNOWN API ROUTE
 
