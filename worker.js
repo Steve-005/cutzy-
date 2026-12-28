@@ -205,7 +205,32 @@ async function handle(request, env) {
       email: ADMIN_EMAIL
     });
   }
+// TEMPORARY ADMIN PASSWORD HASH RESET
 
+if (path === "/api/admin/reset-password-hash" && method === "POST") {
+  const suppliedKey = request.headers.get("X-Setup-Key") || "";
+
+  if (!env.ADMIN_SETUP_KEY || suppliedKey !== env.ADMIN_SETUP_KEY) {
+    return response({ error: "Unauthorized" }, 401);
+  }
+
+  const body = await request.json();
+
+  if (typeof body.password !== "string" || body.password.length < 12) {
+    return response({ error: "Invalid password" }, 400);
+  }
+
+  const passwordHash = await hashPassword(body.password);
+
+  await env.DB.prepare(`
+    UPDATE admins SET password_hash = ? WHERE email = ?
+  `).bind(passwordHash, ADMIN_EMAIL).run();
+
+  return response({
+    success: true,
+    message: "Admin password hash updated"
+  });
+}
   // ADMIN LOGIN
 
   if (path === "/api/admin/login" && method === "POST") {
