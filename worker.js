@@ -564,6 +564,38 @@ if (path === "/api/customers/me" && method === "GET") {
     customer: profile
   });
 }
+  // BARBER PROFILE
+
+if (path === "/api/barbers/me" && method === "GET") {
+  const barber = await authenticate(
+    request,
+    env,
+    "barber"
+  );
+
+  if (!barber) {
+    return response({
+      error: "Barber authentication required"
+    }, 401);
+  }
+
+  const profile = await env.DB.prepare(`
+    SELECT id, name, email, status
+    FROM barbers
+    WHERE id = ?
+  `).bind(barber.user_id).first();
+
+  if (!profile) {
+    return response({
+      error: "Barber not found"
+    }, 404);
+  }
+
+  return response({
+    success: true,
+    barber: profile
+  });
+}
   // UNKNOWN API ROUTE
 
   if (path.startsWith("/api/")) {
