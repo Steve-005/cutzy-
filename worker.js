@@ -1,21 +1,424 @@
+const ADMIN_EMAIL = "takedownmyidfr@gmail.com";
+
+const corsHeaders = {
+  "Content-Type": "application/json"
+};
+
+function response(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: corsHeaders
+  });
+}
+
+function base64url(bytes) {
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=/g, "");
+}
+
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt,
+      iterations: 310000,
+      hash: "SHA-256"
+    },
+    key,
+    256
+  );
+
+  return `pbkdf2$310000$${base64url(salt)}$${base64url(new Uint8Array(bits))}`;
+}
+
+async function verifyPassword(password, stored) {
+  try {
+    const [algorithm, iterations, saltText, hashText] = stored.split("$");
+
+    if (algorithm !== "pbkdf2" || Number(iterations) !== 310000) {
+      return false;
+    }
+
+    const salt = Uint8Array.from(
+      atob(saltText.replace(/-/g, "+").replace(/_/g, "/") +
+      "=".repeat((4 - saltText.length % 4) % 4)),
+      c => c.charCodeAt(0)
+    );
+
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(password),
+      "PBKDF2",
+      false,
+      ["deriveBits"]
+    );
+
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt,
+        iterations: 310000,
+        hash: "SHA-256"
+      },
+      key,
+      256
+    );
+
+    return base64url(new Uint8Array(bits)) === hashText;
+  } catch {
+    return false;
+  }
+}
+
+async function sha256(value) {
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value)
+  );
+
+  return Array.from(new Uint8Array(hash))
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function createSession(env, userId, role) {
+  const token = base64url(
+    crypto.getRandomValues(new Uint8Array(32))
+  );
+
+  const tokenHash = await sha256(token);
+
+  const expires = new Date(
+    Date.now() + 7 * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  await env.DB.prepare(`
+    INSERT INTO sessions
+    (token_hash, user_id, role, expires_at)
+    VALUES (?, ?, ?, ?)
+  `).bind(tokenHash, userId, role, expires).run();
+
+  return token;
+}
+
+async function authenticate(request, env, role) {
+  const header = request.headers.get("Authorization") || "";
+  const token = header.startsWith("Bearer ")
+    ? header.slice(7)
+    : "";
+
+  if (!token) return null;
+
+  const tokenHash = await sha256(token);
+
+  const session = await env.DB.prepare(`
+    SELECT user_id, role
+    FROM sessions
+    WHERE token_hash = ?
+    AND expires_at > ?
+  `).bind(tokenHash, new Date().toISOString()).first();
+
+  if (!session || session.role !== role) return null;
+
+  return session;
+}
+
+async function handle(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const method = request.method;
+
+  if (!env.DB) {
+    return response({ error: "Database unavailable" }, 503);
+  }
+
+  if (path === "/api/health") {
+    return response({
+      success: true,
+      message: "CUTZY backend is running!",
+      database: "Connected"
+    });
+  }
+
+  // ADMIN ACCOUNT SETUP
+
+  if (path === "/api/admin/setup" && method === "POST") {
+    if (!env.ADMIN_SETUP_KEY) {
+      return response({ error: "Setup not configured" }, 503);
+    }
+
+    const suppliedKey = request.headers.get("X-Setup-Key") || "";
+
+    if (suppliedKey !== env.ADMIN_SETUP_KEY) {
+      return response({ error: "Unauthorized" }, 401);
+    }
+
+    const existing = await env.DB.prepare(
+      "SELECT id FROM admins LIMIT 1"
+    ).first();
+
+    if (existing) {
+      return response({ error: "Admin already exists" }, 409);
+    }
+
+    const body = await request.json();
+
+    if (
+      typeof body.name !== "string" ||
+      body.name.trim().length < 2 ||
+      typeof body.password !== "string" ||
+      body.password.length < 12
+    ) {
+      return response({
+        error: "Name and password of at least 12 characters required"
+      }, 400);
+    }
+
+    const passwordHash = await hashPassword(body.password);
+
+    const result = await env.DB.prepare(`
+      INSERT INTO admins (name, email, password_hash)
+      VALUES (?, ?, ?)
+    `).bind(
+      body.name.trim(),
+      ADMIN_EMAIL,
+      passwordHash
+    ).run();
+
+    return response({
+      success: true,
+      message: "CUTZY admin account created",
+      email: ADMIN_EMAIL
+    });
+  }
+
+  // ADMIN LOGIN
+
+  if (path === "/api/admin/login" && method === "POST") {
+    const body = await request.json();
+
+    const admin = await env.DB.prepare(`
+      SELECT * FROM admins WHERE email = ?
+    `).bind(body.email).first();
+
+    if (
+      !admin ||
+      !(await verifyPassword(body.password || "", admin.password_hash))
+    ) {
+      return response({ error: "Invalid credentials" }, 401);
+    }
+
+    const token = await createSession(env, admin.id, "admin");
+
+    return response({
+      success: true,
+      token,
+      admin: {
+        id: admin.id,
+        name: admin.name,
+        email: admin.email
+      }
+    });
+  }
+
+  // BARBER REGISTRATION
+
+  if (path === "/api/barbers/register" && method === "POST") {
+    const body = await request.json();
+
+    if (
+      typeof body.name !== "string" ||
+      body.name.trim().length < 2 ||
+      typeof body.email !== "string" ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) ||
+      typeof body.phone !== "string" ||
+      !/^\+?[0-9]{10,15}$/.test(body.phone) ||
+      typeof body.password !== "string" ||
+      body.password.length < 12
+    ) {
+      return response({
+        error: "Valid name, email, phone and password required"
+      }, 400);
+    }
+
+    const passwordHash = await hashPassword(body.password);
+
+    try {
+      const result = await env.DB.prepare(`
+        INSERT INTO barbers
+        (name, phone, email, password_hash, experience, location, bio, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+      `).bind(
+        body.name.trim(),
+        body.phone,
+        body.email.toLowerCase(),
+        passwordHash,
+        Number.isInteger(body.experience) && body.experience >= 0
+          ? body.experience : 0,
+        typeof body.location === "string" ? body.location.trim() : "",
+        typeof body.bio === "string" ? body.bio.trim() : ""
+      ).run();
+
+      return response({
+        success: true,
+        message: "Registration submitted. Await admin approval.",
+        barberId: result.meta.last_row_id,
+        status: "pending"
+      }, 201);
+
+    } catch {
+      return response({
+        error: "Email or phone number already registered"
+      }, 409);
+    }
+  }
+
+  // BARBER LOGIN
+
+  if (path === "/api/barbers/login" && method === "POST") {
+    const body = await request.json();
+
+    const barber = await env.DB.prepare(`
+      SELECT * FROM barbers WHERE email = ?
+    `).bind(body.email).first();
+
+    if (
+      !barber ||
+      !(await verifyPassword(body.password || "", barber.password_hash))
+    ) {
+      return response({ error: "Invalid credentials" }, 401);
+    }
+
+    if (barber.status !== "approved") {
+      return response({
+        error: "Your account is awaiting admin approval",
+        status: barber.status
+      }, 403);
+    }
+
+    const token = await createSession(env, barber.id, "barber");
+
+    return response({
+      success: true,
+      token,
+      barber: {
+        id: barber.id,
+        name: barber.name,
+        status: barber.status
+      }
+    });
+  }
+
+  // PUBLIC BARBER LISTINGS
+
+  if (path === "/api/barbers" && method === "GET") {
+    const result = await env.DB.prepare(`
+      SELECT id, name, photo_url, experience, location, bio
+      FROM barbers
+      WHERE status = 'approved'
+      ORDER BY id DESC
+    `).all();
+
+    return response({
+      success: true,
+      barbers: result.results
+    });
+  }
+
+  // ADMIN: VIEW BARBERS
+
+  if (path === "/api/admin/barbers" && method === "GET") {
+    const admin = await authenticate(request, env, "admin");
+
+    if (!admin) {
+      return response({ error: "Admin access required" }, 401);
+    }
+
+    const result = await env.DB.prepare(`
+      SELECT id, name, email, phone, experience,
+      location, bio, status, created_at
+      FROM barbers ORDER BY id DESC
+    `).all();
+
+    return response({
+      success: true,
+      barbers: result.results
+    });
+  }
+
+  // ADMIN: APPROVE OR REJECT BARBER
+
+  const statusMatch = path.match(
+    /^\/api\/admin\/barbers\/(\d+)\/status$/
+  );
+
+  if (statusMatch && method === "PATCH") {
+    const admin = await authenticate(request, env, "admin");
+
+    if (!admin) {
+      return response({ error: "Admin access required" }, 401);
+    }
+
+    const body = await request.json();
+
+    if (!["approved", "rejected", "pending"].includes(body.status)) {
+      return response({ error: "Invalid status" }, 400);
+    }
+
+    const result = await env.DB.prepare(`
+      UPDATE barbers SET status = ? WHERE id = ?
+    `).bind(body.status, Number(statusMatch[1])).run();
+
+    if (!result.meta.changes) {
+      return response({ error: "Barber not found" }, 404);
+    }
+
+    return response({
+      success: true,
+      message: "Barber status updated",
+      status: body.status
+    });
+  }
+
+  // UNKNOWN API ROUTE
+
+  if (path.startsWith("/api/")) {
+    return response({ error: "API endpoint not found" }, 404);
+  }
+
+  // EXISTING WEBSITE
+
+  if (env.ASSETS) {
+    return env.ASSETS.fetch(request);
+  }
+
+  return new Response("CUTZY backend is running!");
+}
+
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
+    try {
+      return await handle(request, env);
+    } catch (error) {
+      console.error("CUTZY API error:", error);
 
-    // Backend health check
-    if (url.pathname === "/api/health") {
-      return Response.json({
-        success: true,
-        message: "CUTZY backend is running!",
-        database: env.DB ? "Connected" : "Not connected"
-      });
+      return response({
+        error: "Internal server error"
+      }, 500);
     }
-
-    // Serve the existing website
-    if (env.ASSETS) {
-      return env.ASSETS.fetch(request);
-    }
-
-    return new Response("CUTZY backend is running!");
   }
 };
