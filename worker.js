@@ -807,6 +807,122 @@ async function handle(request, env) {
       services: services.results
     });
   }
+    // =====================================
+  // CUTZY BOOKING APIs
+  // =====================================
+
+  // CUSTOMER CREATE BOOKING
+  if (path === "/api/bookings" && method === "POST") {
+
+    const customer = await authenticate(
+      request,
+      env,
+      "customer"
+    );
+
+    if (!customer) {
+      return response({
+        error: "Customer authentication required"
+      }, 401);
+    }
+
+    const body = await request.json();
+
+    const barberId = Number(body.barber_id);
+    const serviceId = Number(body.service_id);
+    const bookingDate = String(body.booking_date || "").trim();
+    const bookingTime = String(body.booking_time || "").trim();
+    const address = String(body.address || "").trim();
+    const paymentMethod = String(body.payment_method || "").trim().toLowerCase();
+
+    if (
+      !Number.isInteger(barberId) ||
+      barberId <= 0 ||
+      !Number.isInteger(serviceId) ||
+      serviceId <= 0 ||
+      !bookingDate ||
+      !bookingTime ||
+      !address ||
+      !["cash", "online"].includes(paymentMethod)
+    ) {
+      return response({
+        error: "Please provide valid booking details"
+      }, 400);
+    }
+
+    // CHECK BARBER AND SERVICE
+    const service = await env.DB.prepare(`
+      SELECT
+        s.id,
+        s.barber_id,
+        s.price
+      FROM services s
+      JOIN barbers b ON b.id = s.barber_id
+      WHERE s.id = ?
+      AND s.barber_id = ?
+      AND b.status = 'approved'
+    `).bind(serviceId, barberId).first();
+
+    if (!service) {
+      return response({
+        error: "Service not found or barber not approved"
+      }, 404);
+    }
+
+    // GET COMMISSION RATE
+    const commissionSettings = await env.DB.prepare(`
+      SELECT commission_rate
+      FROM commission_settings
+      WHERE id = 1
+    `).first();
+
+    if (!commissionSettings) {
+      return response({
+        error: "Commission settings not found"
+      }, 500);
+    }
+
+    const totalAmount = Number(service.price);
+    const commissionRate = Number(commissionSettings.commission_rate);
+    const commission = Number(
+      (totalAmount * commissionRate / 100).toFixed(2)
+    );
+
+    // CREATE BOOKING
+    const result = await env.DB.prepare(`
+      INSERT INTO bookings (
+        customer_id,
+        barber_id,
+        service_id,
+        booking_date,
+        booking_time,
+        address,
+        payment_method,
+        total_amount,
+        commission
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      customer.user_id,
+      barberId,
+      serviceId,
+      bookingDate,
+      bookingTime,
+      address,
+      paymentMethod,
+      totalAmount,
+      commission
+    ).run();
+
+    return response({
+      success: true,
+      message: "Booking created successfully",
+      booking_id: result.meta.last_row_id,
+      total_amount: totalAmount,
+      commission: commission,
+      commission_rate: commissionRate
+    }, 201);
+  }
 
   // UNKNOWN API ROUTE
 
