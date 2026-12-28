@@ -42,14 +42,14 @@ async function hashPassword(password) {
     256
   );
 
-  return `pbkdf2$310000$${base64url(salt)}$${base64url(new Uint8Array(bits))}`;
+  return `pbkdf2$100000$${base64url(salt)}$${base64url(new Uint8Array(bits))}`;
 }
 
 async function verifyPassword(password, stored) {
   try {
     const [algorithm, iterations, saltText, hashText] = stored.split("$");
 
-    if (algorithm !== "pbkdf2" || Number(iterations) !== 310000) {
+    if (algorithm !== "pbkdf2" || Number(iterations) !== 100000) {
       return false;
     }
 
@@ -71,7 +71,7 @@ async function verifyPassword(password, stored) {
       {
         name: "PBKDF2",
         salt,
-        iterations: 310000,
+        iterations: 100000,
         hash: "SHA-256"
       },
       key,
