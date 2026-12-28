@@ -1057,6 +1057,46 @@ async function handle(request, env) {
       message: "Booking rejected successfully"
     });
   }
+  // CUSTOMER BOOKING HISTORY
+  if (path === "/api/bookings" && method === "GET") {
+
+    const customer = await authenticate(
+      request,
+      env,
+      "customer"
+    );
+
+    if (!customer) {
+      return response({
+        success: false,
+        error: "Customer authentication required"
+      }, 401);
+    }
+
+    const bookings = await env.DB.prepare(`
+      SELECT
+        b.id,
+        b.booking_date,
+        b.booking_time,
+        b.status,
+        b.total_amount,
+        b.payment_method,
+        b.address,
+        s.service_name,
+        b.barber_id,
+        br.name AS barber_name
+      FROM bookings b
+      LEFT JOIN services s ON b.service_id = s.id
+      LEFT JOIN barbers br ON b.barber_id = br.id
+      WHERE b.customer_id = ?
+      ORDER BY b.id DESC
+    `).bind(customer.user_id).all();
+
+    return response({
+      success: true,
+      bookings: bookings.results
+    });
+  }
 
   // UNKNOWN API ROUTE
 
