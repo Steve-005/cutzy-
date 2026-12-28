@@ -14,11 +14,14 @@ function response(data, status = 200) {
 function base64url(bytes) {
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
+
   return btoa(binary)
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=/g, "");
 }
+
+// PASSWORD HASHING
 
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -47,15 +50,18 @@ async function hashPassword(password) {
 
 async function verifyPassword(password, stored) {
   try {
-    const [algorithm, iterations, saltText, hashText] = stored.split("$");
+    const [algorithm, iterations, saltText, hashText] =
+      stored.split("$");
 
     if (algorithm !== "pbkdf2" || Number(iterations) !== 100000) {
       return false;
     }
 
     const salt = Uint8Array.from(
-      atob(saltText.replace(/-/g, "+").replace(/_/g, "/") +
-      "=".repeat((4 - saltText.length % 4) % 4)),
+      atob(
+        saltText.replace(/-/g, "+").replace(/_/g, "/") +
+        "=".repeat((4 - saltText.length % 4) % 4)
+      ),
       c => c.charCodeAt(0)
     );
 
@@ -79,10 +85,13 @@ async function verifyPassword(password, stored) {
     );
 
     return base64url(new Uint8Array(bits)) === hashText;
+
   } catch {
     return false;
   }
 }
+
+// TOKEN HASHING
 
 async function sha256(value) {
   const hash = await crypto.subtle.digest(
@@ -94,6 +103,8 @@ async function sha256(value) {
     .map(b => b.toString(16).padStart(2, "0"))
     .join("");
 }
+
+// SESSION CREATION
 
 async function createSession(env, userId, role) {
   const token = base64url(
@@ -115,8 +126,11 @@ async function createSession(env, userId, role) {
   return token;
 }
 
+// AUTHENTICATION
+
 async function authenticate(request, env, role) {
   const header = request.headers.get("Authorization") || "";
+
   const token = header.startsWith("Bearer ")
     ? header.slice(7)
     : "";
@@ -130,12 +144,19 @@ async function authenticate(request, env, role) {
     FROM sessions
     WHERE token_hash = ?
     AND expires_at > ?
-  `).bind(tokenHash, new Date().toISOString()).first();
+  `).bind(
+    tokenHash,
+    new Date().toISOString()
+  ).first();
 
-  if (!session || session.role !== role) return null;
+  if (!session || session.role !== role) {
+    return null;
+  }
 
   return session;
 }
+
+// MAIN REQUEST HANDLER
 
 async function handle(request, env) {
   const url = new URL(request.url);
@@ -143,8 +164,12 @@ async function handle(request, env) {
   const method = request.method;
 
   if (!env.DB) {
-    return response({ error: "Database unavailable" }, 503);
+    return response({
+      error: "Database unavailable"
+    }, 503);
   }
+
+  // HEALTH CHECK
 
   if (path === "/api/health") {
     return response({
@@ -154,17 +179,23 @@ async function handle(request, env) {
     });
   }
 
-  // ADMIN ACCOUNT SETUP
+  // ADMIN SETUP
 
   if (path === "/api/admin/setup" && method === "POST") {
+
     if (!env.ADMIN_SETUP_KEY) {
-      return response({ error: "Setup not configured" }, 503);
+      return response({
+        error: "Setup not configured"
+      }, 503);
     }
 
-    const suppliedKey = request.headers.get("X-Setup-Key") || "";
+    const suppliedKey =
+      request.headers.get("X-Setup-Key") || "";
 
     if (suppliedKey !== env.ADMIN_SETUP_KEY) {
-      return response({ error: "Unauthorized" }, 401);
+      return response({
+        error: "Unauthorized"
+      }, 401);
     }
 
     const existing = await env.DB.prepare(
@@ -172,7 +203,9 @@ async function handle(request, env) {
     ).first();
 
     if (existing) {
-      return response({ error: "Admin already exists" }, 409);
+      return response({
+        error: "Admin already exists"
+      }, 409);
     }
 
     const body = await request.json();
@@ -190,7 +223,7 @@ async function handle(request, env) {
 
     const passwordHash = await hashPassword(body.password);
 
-    const result = await env.DB.prepare(`
+    await env.DB.prepare(`
       INSERT INTO admins (name, email, password_hash)
       VALUES (?, ?, ?)
     `).bind(
@@ -205,7 +238,6 @@ async function handle(request, env) {
       email: ADMIN_EMAIL
     });
   }
-// TEMPORARY ADMIN PASSWORD HASH RESET
 
   // ADMIN LOGIN
 
@@ -218,12 +250,21 @@ async function handle(request, env) {
 
     if (
       !admin ||
-      !(await verifyPassword(body.password || "", admin.password_hash))
+      !(await verifyPassword(
+        body.password || "",
+        admin.password_hash
+      ))
     ) {
-      return response({ error: "Invalid credentials" }, 401);
+      return response({
+        error: "Invalid credentials"
+      }, 401);
     }
 
-    const token = await createSession(env, admin.id, "admin");
+    const token = await createSession(
+      env,
+      admin.id,
+      "admin"
+    );
 
     return response({
       success: true,
@@ -261,17 +302,29 @@ async function handle(request, env) {
     try {
       const result = await env.DB.prepare(`
         INSERT INTO barbers
-        (name, phone, email, password_hash, experience, location, bio, status)
+        (
+          name,
+          phone,
+          email,
+          password_hash,
+          experience,
+          location,
+          bio,
+          status
+        )
         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
       `).bind(
         body.name.trim(),
         body.phone,
         body.email.toLowerCase(),
         passwordHash,
-        Number.isInteger(body.experience) && body.experience >= 0
+        Number.isInteger(body.experience) &&
+        body.experience >= 0
           ? body.experience : 0,
-        typeof body.location === "string" ? body.location.trim() : "",
-        typeof body.bio === "string" ? body.bio.trim() : ""
+        typeof body.location === "string"
+          ? body.location.trim() : "",
+        typeof body.bio === "string"
+          ? body.bio.trim() : ""
       ).run();
 
       return response({
@@ -299,9 +352,14 @@ async function handle(request, env) {
 
     if (
       !barber ||
-      !(await verifyPassword(body.password || "", barber.password_hash))
+      !(await verifyPassword(
+        body.password || "",
+        barber.password_hash
+      ))
     ) {
-      return response({ error: "Invalid credentials" }, 401);
+      return response({
+        error: "Invalid credentials"
+      }, 401);
     }
 
     if (barber.status !== "approved") {
@@ -311,7 +369,11 @@ async function handle(request, env) {
       }, 403);
     }
 
-    const token = await createSession(env, barber.id, "barber");
+    const token = await createSession(
+      env,
+      barber.id,
+      "barber"
+    );
 
     return response({
       success: true,
@@ -340,19 +402,77 @@ async function handle(request, env) {
     });
   }
 
+  // BARBER PROFILE
+
+  if (path === "/api/barbers/me" && method === "GET") {
+    const barber = await authenticate(
+      request,
+      env,
+      "barber"
+    );
+
+    if (!barber) {
+      return response({
+        error: "Barber authentication required"
+      }, 401);
+    }
+
+    const profile = await env.DB.prepare(`
+      SELECT
+        id,
+        name,
+        email,
+        phone,
+        experience,
+        location,
+        bio,
+        photo_url,
+        status,
+        created_at
+      FROM barbers
+      WHERE id = ?
+    `).bind(barber.user_id).first();
+
+    if (!profile) {
+      return response({
+        error: "Barber not found"
+      }, 404);
+    }
+
+    return response({
+      success: true,
+      barber: profile
+    });
+  }
+
   // ADMIN: VIEW BARBERS
 
   if (path === "/api/admin/barbers" && method === "GET") {
-    const admin = await authenticate(request, env, "admin");
+    const admin = await authenticate(
+      request,
+      env,
+      "admin"
+    );
 
     if (!admin) {
-      return response({ error: "Admin access required" }, 401);
+      return response({
+        error: "Admin access required"
+      }, 401);
     }
 
     const result = await env.DB.prepare(`
-      SELECT id, name, email, phone, experience,
-      location, bio, status, created_at
-      FROM barbers ORDER BY id DESC
+      SELECT
+        id,
+        name,
+        email,
+        phone,
+        experience,
+        location,
+        bio,
+        status,
+        created_at
+      FROM barbers
+      ORDER BY id DESC
     `).all();
 
     return response({
@@ -368,24 +488,41 @@ async function handle(request, env) {
   );
 
   if (statusMatch && method === "PATCH") {
-    const admin = await authenticate(request, env, "admin");
+    const admin = await authenticate(
+      request,
+      env,
+      "admin"
+    );
 
     if (!admin) {
-      return response({ error: "Admin access required" }, 401);
+      return response({
+        error: "Admin access required"
+      }, 401);
     }
 
     const body = await request.json();
 
-    if (!["approved", "rejected", "pending"].includes(body.status)) {
-      return response({ error: "Invalid status" }, 400);
+    if (
+      !["approved", "rejected", "pending"].includes(body.status)
+    ) {
+      return response({
+        error: "Invalid status"
+      }, 400);
     }
 
     const result = await env.DB.prepare(`
-      UPDATE barbers SET status = ? WHERE id = ?
-    `).bind(body.status, Number(statusMatch[1])).run();
+      UPDATE barbers
+      SET status = ?
+      WHERE id = ?
+    `).bind(
+      body.status,
+      Number(statusMatch[1])
+    ).run();
 
     if (!result.meta.changes) {
-      return response({ error: "Barber not found" }, 404);
+      return response({
+        error: "Barber not found"
+      }, 404);
     }
 
     return response({
@@ -394,212 +531,162 @@ async function handle(request, env) {
       status: body.status
     });
   }
-  // BARBER PROFILE
 
-if (path === "/api/barbers/me" && method === "GET") {
-  const barber = await authenticate(
-    request,
-    env,
-    "barber"
-  );
+  // CUSTOMER REGISTRATION
 
-  if (!barber) {
-    return response({
-      error: "Barber authentication required"
-    }, 401);
+  if (path === "/api/customers/register" && method === "POST") {
+    const body = await request.json();
+
+    if (
+      typeof body.name !== "string" ||
+      body.name.trim().length < 2 ||
+      typeof body.phone !== "string" ||
+      !/^\+?[0-9]{10,15}$/.test(body.phone) ||
+      typeof body.password !== "string" ||
+      body.password.length < 12
+    ) {
+      return response({
+        error: "Valid name, phone and password of at least 12 characters required"
+      }, 400);
+    }
+
+    const email =
+      typeof body.email === "string" && body.email.trim()
+        ? body.email.trim().toLowerCase()
+        : null;
+
+    if (
+      email &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+      return response({
+        error: "Invalid email address"
+      }, 400);
+    }
+
+    const passwordHash = await hashPassword(body.password);
+
+    try {
+      const result = await env.DB.prepare(`
+        INSERT INTO customers
+        (name, phone, email, password_hash)
+        VALUES (?, ?, ?, ?)
+      `).bind(
+        body.name.trim(),
+        body.phone,
+        email,
+        passwordHash
+      ).run();
+
+      return response({
+        success: true,
+        message: "Customer registered successfully",
+        customerId: result.meta.last_row_id
+      }, 201);
+
+    } catch {
+      return response({
+        error: "Phone number or email already registered"
+      }, 409);
+    }
   }
 
-  const profile = await env.DB.prepare(`
-    SELECT id, name, email, phone, experience,
-    location, bio, photo_url, status, created_at
-    FROM barbers
-    WHERE id = ?
-  `).bind(barber.user_id).first();
+  // CUSTOMER LOGIN
 
-  if (!profile) {
-    return response({
-      error: "Barber not found"
-    }, 404);
-  }
+  if (path === "/api/customers/login" && method === "POST") {
+    const body = await request.json();
 
-  return response({
-    success: true,
-    barber: profile
-  });
-}
-// CUSTOMER REGISTRATION
+    const identifier =
+      typeof body.identifier === "string"
+        ? body.identifier.trim()
+        : "";
 
-if (path === "/api/customers/register" && method === "POST") {
-  const body = await request.json();
+    if (
+      !identifier ||
+      typeof body.password !== "string"
+    ) {
+      return response({
+        error: "Identifier and password required"
+      }, 400);
+    }
 
-  if (
-    typeof body.name !== "string" ||
-    body.name.trim().length < 2 ||
-    typeof body.phone !== "string" ||
-    !/^\+?[0-9]{10,15}$/.test(body.phone) ||
-    typeof body.password !== "string" ||
-    body.password.length < 12
-  ) {
-    return response({
-      error: "Valid name, phone and password of at least 12 characters required"
-    }, 400);
-  }
-
-  const email = typeof body.email === "string" && body.email.trim()
-    ? body.email.trim().toLowerCase()
-    : null;
-
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return response({ error: "Invalid email address" }, 400);
-  }
-
-  const passwordHash = await hashPassword(body.password);
-
-  try {
-    const result = await env.DB.prepare(`
-      INSERT INTO customers
-      (name, phone, email, password_hash)
-      VALUES (?, ?, ?, ?)
+    const customer = await env.DB.prepare(`
+      SELECT * FROM customers
+      WHERE phone = ? OR email = ?
     `).bind(
-      body.name.trim(),
-      body.phone,
-      email,
-      passwordHash
-    ).run();
+      identifier,
+      identifier.toLowerCase()
+    ).first();
+
+    if (
+      !customer ||
+      !(await verifyPassword(
+        body.password,
+        customer.password_hash
+      ))
+    ) {
+      return response({
+        error: "Invalid credentials"
+      }, 401);
+    }
+
+    const token = await createSession(
+      env,
+      customer.id,
+      "customer"
+    );
 
     return response({
       success: true,
-      message: "Customer registered successfully",
-      customerId: result.meta.last_row_id
-    }, 201);
-
-  } catch {
-    return response({
-      error: "Phone number or email already registered"
-    }, 409);
-  }
-}
-
-
-// CUSTOMER LOGIN
-
-if (path === "/api/customers/login" && method === "POST") {
-  const body = await request.json();
-
-  const identifier = typeof body.identifier === "string"
-    ? body.identifier.trim()
-    : "";
-
-  if (!identifier || typeof body.password !== "string") {
-    return response({
-      error: "Identifier and password required"
-    }, 400);
+      token,
+      customer: {
+        id: customer.id,
+        name: customer.name,
+        phone: customer.phone,
+        email: customer.email
+      }
+    });
   }
 
-  const customer = await env.DB.prepare(`
-    SELECT * FROM customers
-    WHERE phone = ? OR email = ?
-  `).bind(
-    identifier,
-    identifier.toLowerCase()
-  ).first();
+  // CUSTOMER PROFILE
 
-  if (
-    !customer ||
-    !(await verifyPassword(body.password, customer.password_hash))
-  ) {
-    return response({
-      error: "Invalid credentials"
-    }, 401);
-  }
+  if (path === "/api/customers/me" && method === "GET") {
+    const customer = await authenticate(
+      request,
+      env,
+      "customer"
+    );
 
-  const token = await createSession(
-    env,
-    customer.id,
-    "customer"
-  );
-
-  return response({
-    success: true,
-    token,
-    customer: {
-      id: customer.id,
-      name: customer.name,
-      phone: customer.phone,
-      email: customer.email
+    if (!customer) {
+      return response({
+        error: "Customer authentication required"
+      }, 401);
     }
-  });
-}
 
+    const profile = await env.DB.prepare(`
+      SELECT id, name, phone, email, created_at
+      FROM customers
+      WHERE id = ?
+    `).bind(customer.user_id).first();
 
-// CUSTOMER PROFILE
+    if (!profile) {
+      return response({
+        error: "Customer not found"
+      }, 404);
+    }
 
-if (path === "/api/customers/me" && method === "GET") {
-  const customer = await authenticate(
-    request,
-    env,
-    "customer"
-  );
-
-  if (!customer) {
     return response({
-      error: "Customer authentication required"
-    }, 401);
+      success: true,
+      customer: profile
+    });
   }
 
-  const profile = await env.DB.prepare(`
-    SELECT id, name, phone, email, created_at
-    FROM customers
-    WHERE id = ?
-  `).bind(customer.user_id).first();
-
-  if (!profile) {
-    return response({
-      error: "Customer not found"
-    }, 404);
-  }
-
-  return response({
-    success: true,
-    customer: profile
-  });
-}
-  // BARBER PROFILE
-
-if (path === "/api/barbers/me" && method === "GET") {
-  const barber = await authenticate(
-    request,
-    env,
-    "barber"
-  );
-
-  if (!barber) {
-    return response({
-      error: "Barber authentication required"
-    }, 401);
-  }
-
-  const profile = await env.DB.prepare(`
-    SELECT id, name, email, status
-    FROM barbers
-    WHERE id = ?
-  `).bind(barber.user_id).first();
-
-  if (!profile) {
-    return response({
-      error: "Barber not found"
-    }, 404);
-  }
-
-  return response({
-    success: true,
-    barber: profile
-  });
-}
   // UNKNOWN API ROUTE
 
   if (path.startsWith("/api/")) {
-    return response({ error: "API endpoint not found" }, 404);
+    return response({
+      error: "API endpoint not found"
+    }, 404);
   }
 
   // EXISTING WEBSITE
@@ -611,12 +698,18 @@ if (path === "/api/barbers/me" && method === "GET") {
   return new Response("CUTZY backend is running!");
 }
 
+// CLOUDFLARE WORKER ENTRY POINT
+
 export default {
   async fetch(request, env) {
     try {
       return await handle(request, env);
+
     } catch (error) {
-      console.error("CUTZY API ERROR:", error.stack || error.message || error);
+      console.error(
+        "CUTZY API ERROR:",
+        error.stack || error.message || error
+      );
 
       return response({
         error: "Internal server error",
