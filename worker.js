@@ -680,6 +680,133 @@ async function handle(request, env) {
       customer: profile
     });
   }
+    // =====================================
+  // CUTZY BARBER SERVICE APIs
+  // =====================================
+
+  // ADD SERVICE
+  if (path === "/api/barbers/services" && method === "POST") {
+    const barber = await authenticate(request, env, "barber");
+
+    if (!barber) {
+      return response({ error: "Barber authentication required" }, 401);
+    }
+
+    const body = await request.json();
+
+    const serviceName = String(body.service_name || "").trim();
+    const price = Number(body.price);
+
+    if (!serviceName || !Number.isFinite(price) || price <= 0) {
+      return response({ error: "Valid service name and price required" }, 400);
+    }
+
+    const result = await env.DB.prepare(`
+      INSERT INTO services (barber_id, service_name, price)
+      VALUES (?, ?, ?)
+    `).bind(barber.user_id, serviceName, price).run();
+
+    return response({
+      success: true,
+      message: "Service added successfully",
+      service_id: result.meta.last_row_id
+    }, 201);
+  }
+
+  // VIEW BARBER SERVICES
+  if (path === "/api/barbers/services" && method === "GET") {
+    const barber = await authenticate(request, env, "barber");
+
+    if (!barber) {
+      return response({ error: "Barber authentication required" }, 401);
+    }
+
+    const services = await env.DB.prepare(`
+      SELECT id, barber_id, service_name, price
+      FROM services
+      WHERE barber_id = ?
+      ORDER BY id DESC
+    `).bind(barber.user_id).all();
+
+    return response({
+      success: true,
+      services: services.results
+    });
+  }
+
+  // UPDATE SERVICE
+  if (path.match(/^\/api\/barbers\/services\/\d+$/) && method === "PUT") {
+    const barber = await authenticate(request, env, "barber");
+
+    if (!barber) {
+      return response({ error: "Barber authentication required" }, 401);
+    }
+
+    const serviceId = Number(path.split("/").pop());
+    const body = await request.json();
+
+    const serviceName = String(body.service_name || "").trim();
+    const price = Number(body.price);
+
+    if (!serviceName || !Number.isFinite(price) || price <= 0) {
+      return response({ error: "Valid service name and price required" }, 400);
+    }
+
+    const result = await env.DB.prepare(`
+      UPDATE services
+      SET service_name = ?, price = ?
+      WHERE id = ? AND barber_id = ?
+    `).bind(serviceName, price, serviceId, barber.user_id).run();
+
+    if (!result.meta.changes) {
+      return response({ error: "Service not found" }, 404);
+    }
+
+    return response({ success: true, message: "Service updated successfully" });
+  }
+
+  // DELETE SERVICE
+  if (path.match(/^\/api\/barbers\/services\/\d+$/) && method === "DELETE") {
+    const barber = await authenticate(request, env, "barber");
+
+    if (!barber) {
+      return response({ error: "Barber authentication required" }, 401);
+    }
+
+    const serviceId = Number(path.split("/").pop());
+
+    const result = await env.DB.prepare(`
+      DELETE FROM services
+      WHERE id = ? AND barber_id = ?
+    `).bind(serviceId, barber.user_id).run();
+
+    if (!result.meta.changes) {
+      return response({ error: "Service not found" }, 404);
+    }
+
+    return response({ success: true, message: "Service deleted successfully" });
+  }
+
+  // PUBLIC SERVICE LIST
+  if (path === "/api/services" && method === "GET") {
+    const services = await env.DB.prepare(`
+      SELECT
+        s.id,
+        s.barber_id,
+        s.service_name,
+        s.price,
+        b.name AS barber_name
+      FROM services s
+      JOIN barbers b ON b.id = s.barber_id
+      WHERE b.status = 'approved'
+      ORDER BY s.id DESC
+    `).all();
+
+    return response({
+      success: true,
+      services: services.results
+    });
+  }
 
   // UNKNOWN API ROUTE
 
