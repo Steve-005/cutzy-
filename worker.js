@@ -531,6 +531,50 @@ async function handle(request, env) {
       status: body.status
     });
   }
+    // TEMPORARY CUSTOMER PASSWORD RESET
+
+  if (
+    path === "/api/customers/reset-test-password" &&
+    method === "POST"
+  ) {
+    const resetSecret = request.headers.get("X-Reset-Secret");
+
+    if (!env.RESET_SECRET || resetSecret !== env.RESET_SECRET) {
+      return response({
+        error: "Unauthorized"
+      }, 401);
+    }
+
+    const body = await request.json();
+
+    if (
+      typeof body.password !== "string" ||
+      body.password.length < 12
+    ) {
+      return response({
+        error: "Password must be at least 12 characters"
+      }, 400);
+    }
+
+    const passwordHash = await hashPassword(body.password);
+
+    const result = await env.DB.prepare(`
+      UPDATE customers
+      SET password_hash = ?
+      WHERE id = 1
+    `).bind(passwordHash).run();
+
+    if (!result.meta.changes) {
+      return response({
+        error: "Customer not found"
+      }, 404);
+    }
+
+    return response({
+      success: true,
+      message: "Test customer password reset successfully"
+    });
+  }
 
   // CUSTOMER REGISTRATION
 
