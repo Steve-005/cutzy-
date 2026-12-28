@@ -394,6 +394,39 @@ async function handle(request, env) {
       status: body.status
     });
   }
+  // BARBER PROFILE
+
+if (path === "/api/barbers/me" && method === "GET") {
+  const barber = await authenticate(
+    request,
+    env,
+    "barber"
+  );
+
+  if (!barber) {
+    return response({
+      error: "Barber authentication required"
+    }, 401);
+  }
+
+  const profile = await env.DB.prepare(`
+    SELECT id, name, email, phone, experience,
+    location, bio, photo_url, status, created_at
+    FROM barbers
+    WHERE id = ?
+  `).bind(barber.user_id).first();
+
+  if (!profile) {
+    return response({
+      error: "Barber not found"
+    }, 404);
+  }
+
+  return response({
+    success: true,
+    barber: profile
+  });
+}
 // CUSTOMER REGISTRATION
 
 if (path === "/api/customers/register" && method === "POST") {
