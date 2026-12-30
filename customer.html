@@ -16,7 +16,7 @@
 <section class="panel" id="booking"><h2>1. Choose your barber</h2><p class="muted">Only approved CUTZY barbers are shown here.</p><div id="barbers" class="grid"><p class="muted">Loading barbers…</p></div><h2 style="margin-top:28px">2. Choose a service</h2><div id="services" class="grid"><p class="muted">Choose a barber to see their services.</p></div>
 <h2 style="margin-top:28px">3. Schedule your visit</h2><form id="bookingForm"><div class="row"><div><label>Date</label><div style="display:flex;gap:8px;">
   <select id="bookingDay" required>
-    <option value="">Day</option>
+    <option value="">Date</option>
   </select>
 
   <select id="bookingMonth" required>
@@ -104,8 +104,7 @@ function to24Hour(hour,minute,period){
   const daySelect=$('bookingDay');
   const previousDay=daySelect.value;
 
-  daySelect.innerHTML='<option value="">Day</option>';
-
+daySelect.innerHTML='<option value="">Date</option>';
   if(!month||!year)return;
 
   const daysInMonth=new Date(year,month,0).getDate();
