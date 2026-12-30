@@ -96,8 +96,21 @@ function to24Hour(hour,minute,period){
   if(!hour||!minute||!period){
     throw new Error('Please select your booking time.');
   }
+
   let h=Number(hour)%12;
   if(period==='PM')h+=12;
+
+  const year=Number($('bookingYear').value);
+  const month=Number($('bookingMonth').value);
+  const day=Number($('bookingDay').value);
+
+  const selectedDateTime=new Date(year,month-1,day,h,Number(minute));
+  const now=new Date();
+
+  if(selectedDateTime<=now){
+    throw new Error('Please select a future booking time.');
+  }
+
   return String(h).padStart(2,'0')+':'+minute;
 }
  function updateBookingDays(){
