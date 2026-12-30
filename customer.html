@@ -14,12 +14,14 @@
 <section class="panel" id="account"><h2>Your CUTZY account</h2><p class="muted">Create an account or log in to make and manage bookings. Password must be at least 12 characters.</p><div id="loggedIn" class="hidden"><p id="welcome"></p><div class="actions"><button onclick="loadBookings()">My bookings</button><button class="secondary" onclick="logout()">Log out</button></div></div>
 <div id="authForms" class="grid"><div class="card"><h3>Login</h3><form id="loginForm"><label>Phone number or email</label><input name="identifier" required><label>Password</label><input name="password" type="password" required><button type="submit">Login</button></form></div><div class="card"><h3>Create account</h3><form id="registerForm"><label>Full name</label><input name="name" required minlength="2"><label>Phone number</label><input name="phone" required inputmode="tel" placeholder="10-digit number"><label>Email (optional)</label><input name="email" type="email"><label>Password (12+ characters)</label><input name="password" type="password" minlength="12" required><button type="submit">Create account</button></form></div></div><div id="authMessage" aria-live="polite"></div></section>
 <section class="panel" id="booking"><h2>1. Choose your barber</h2><p class="muted">Only approved CUTZY barbers are shown here.</p><div id="barbers" class="grid"><p class="muted">Loading barbers…</p></div><h2 style="margin-top:28px">2. Choose a service</h2><div id="services" class="grid"><p class="muted">Choose a barber to see their services.</p></div>
-<h2 style="margin-top:28px">3. Schedule your visit</h2><form id="bookingForm"><div class="row"><div><label>Date</label><div style="display:flex;gap:8px;">
-  <select id="bookingDay" required>
-    <option value="">Date</option>
+<h2 style="margin-top:28px">3. Schedule your visit</h2><form id="bookingForm"><div class="row"><div><label>Booking date</label><div style="display:flex;gap:8px;">
+      <select id="bookingYear" required>
+    <option value="">Year</option>
+    <option value="2026">2026</option>
+    <option value="2027">2027</option>
+    <option value="2028">2028</option>
   </select>
-
-  <select id="bookingMonth" required>
+   <select id="bookingMonth" required>
     <option value="">Month</option>
     <option value="01">January</option>
     <option value="02">February</option>
@@ -34,13 +36,13 @@
     <option value="11">November</option>
     <option value="12">December</option>
   </select>
-
-  <select id="bookingYear" required>
-    <option value="">Year</option>
-    <option value="2026">2026</option>
-    <option value="2027">2027</option>
-    <option value="2028">2028</option>
+     <select id="bookingDay" required>
+    <option value="">Date</option>
   </select>
+
+ 
+
+
 </div></div><div><label>Time</label><div style="display:flex;gap:8px;">
   <select id="bookingHour" required>
     <option value="">Hour</option>
