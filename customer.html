@@ -18,7 +18,8 @@
 <section class="panel hidden" id="history"><h2>My bookings</h2><div id="bookingList"></div></section>
 </main><footer><div class="logo">CUTZY.</div><p>Good Grooming. Great Convenience.</p><p>© 2026 CUTZY. All rights reserved.</p></footer>
 <script>
-const API='';let token=localStorage.getItem('cutzy_customer_token')||'';let selectedBarber=null,selectedService=null,barberData=[],serviceData=[];
+const API='https://doorstep-barber-app.takedownmyidfr.workers.dev';
+let token=localStorage.getItem('cutzy_customer_token')||'';let selectedBarber=null,selectedService=null,barberData=[],serviceData=[];
 const $=id=>document.getElementById(id);function scrollToId(id){$(id).scrollIntoView({behavior:'smooth'});}function message(id,text,kind=''){const el=$(id);el.className=kind;el.textContent=text;}
 async function api(path,options={}){const headers={'Content-Type':'application/json',...(options.headers||{})};if(token)headers.Authorization='Bearer '+token;const r=await fetch(API+path,{...options,headers});let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||data.message||'Request failed ('+r.status+')');return data;}
 function refreshAccount(){const logged=!!token;$('loggedIn').classList.toggle('hidden',!logged);$('authForms').classList.toggle('hidden',logged);$('headerActions').innerHTML=logged?'<button class="secondary" onclick="scrollToId(\'history\');loadBookings()">My bookings</button>':'<button class="secondary" onclick="scrollToId(\'account\')">Login / Sign up</button>';}
