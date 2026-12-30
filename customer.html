@@ -14,7 +14,34 @@
 <section class="panel" id="account"><h2>Your CUTZY account</h2><p class="muted">Create an account or log in to make and manage bookings. Password must be at least 12 characters.</p><div id="loggedIn" class="hidden"><p id="welcome"></p><div class="actions"><button onclick="loadBookings()">My bookings</button><button class="secondary" onclick="logout()">Log out</button></div></div>
 <div id="authForms" class="grid"><div class="card"><h3>Login</h3><form id="loginForm"><label>Phone number or email</label><input name="identifier" required><label>Password</label><input name="password" type="password" required><button type="submit">Login</button></form></div><div class="card"><h3>Create account</h3><form id="registerForm"><label>Full name</label><input name="name" required minlength="2"><label>Phone number</label><input name="phone" required inputmode="tel" placeholder="10-digit number"><label>Email (optional)</label><input name="email" type="email"><label>Password (12+ characters)</label><input name="password" type="password" minlength="12" required><button type="submit">Create account</button></form></div></div><div id="authMessage" aria-live="polite"></div></section>
 <section class="panel" id="booking"><h2>1. Choose your barber</h2><p class="muted">Only approved CUTZY barbers are shown here.</p><div id="barbers" class="grid"><p class="muted">Loading barbers…</p></div><h2 style="margin-top:28px">2. Choose a service</h2><div id="services" class="grid"><p class="muted">Choose a barber to see their services.</p></div>
-<h2 style="margin-top:28px">3. Schedule your visit</h2><form id="bookingForm"><div class="row"><div><label>Date</label><input id="bookingDate" type="date" required></div><div><label>Time</label><div style="display:flex;gap:8px;">
+<h2 style="margin-top:28px">3. Schedule your visit</h2><form id="bookingForm"><div class="row"><div><label>Date</label><div style="display:flex;gap:8px;">
+  <select id="bookingDay" required>
+    <option value="">Day</option>
+  </select>
+
+  <select id="bookingMonth" required>
+    <option value="">Month</option>
+    <option value="01">January</option>
+    <option value="02">February</option>
+    <option value="03">March</option>
+    <option value="04">April</option>
+    <option value="05">May</option>
+    <option value="06">June</option>
+    <option value="07">July</option>
+    <option value="08">August</option>
+    <option value="09">September</option>
+    <option value="10">October</option>
+    <option value="11">November</option>
+    <option value="12">December</option>
+  </select>
+
+  <select id="bookingYear" required>
+    <option value="">Year</option>
+    <option value="2026">2026</option>
+    <option value="2027">2027</option>
+    <option value="2028">2028</option>
+  </select>
+</div></div><div><label>Time</label><div style="display:flex;gap:8px;">
   <select id="bookingHour" required>
     <option value="">Hour</option>
     <option value="01">01</option>
@@ -71,7 +98,33 @@ function to24Hour(hour,minute,period){
   if(period==='PM')h+=12;
   return String(h).padStart(2,'0')+':'+minute;
 }
-$('bookingForm').addEventListener('submit',async e=>{e.preventDefault();if(!token){message('bookingMessage','Please log in or create an account before booking.','error');scrollToId('account');return;}if(!selectedBarber||!selectedService){message('bookingMessage','Please select a barber and one of their services first.','error');return;}const body={barber_id:selectedBarber.id,service_id:selectedService.id,booking_date:$('bookingDate').value,booking_time:to24Hour($('bookingHour').value,$('bookingMinute').value,$('bookingPeriod').value),address:$('address').value.trim(),payment_method:$('paymentMethod').value};try{const d=await api('/api/bookings',{method:'POST',body:JSON.stringify(body)});if(body.payment_method==='online'){if(!d.razorpay?.key_id){throw new Error('The server did not return Razorpay checkout details. Online payments may not be configured yet.');}const options={key:d.razorpay.key_id,amount:d.razorpay.amount,currency:d.razorpay.currency, name:'CUTZY',description:'CUTZY booking #'+d.booking_id,order_id:d.razorpay.order_id,handler:async function(r){try{await api('/api/payments/verify',{method:'POST',body:JSON.stringify({booking_id:d.booking_id,razorpay_order_id:r.razorpay_order_id,razorpay_payment_id:r.razorpay_payment_id,razorpay_signature:r.razorpay_signature})});message('bookingMessage','Payment verified! Your booking has been created. Booking #'+d.booking_id,'success');loadBookings();}catch(err){message('bookingMessage','Payment was received by checkout but verification needs attention: '+err.message,'error');}},modal:{ondismiss:function(){message('bookingMessage','Checkout closed. Your booking may remain pending until payment is completed. Booking #'+d.booking_id,'error');}}};new Razorpay(options).open();}else{message('bookingMessage','Booking created! Booking #'+d.booking_id+'. Pay cash after the service.','success');loadBookings();} }catch(err){message('bookingMessage',err.message,'error');}});
+  function updateBookingDays(){
+  const month=Number($('bookingMonth').value);
+  const year=Number($('bookingYear').value);
+  const daySelect=$('bookingDay');
+  const previousDay=daySelect.value;
+
+  daySelect.innerHTML='<option value="">Day</option>';
+
+  if(!month||!year)return;
+
+  const daysInMonth=new Date(year,month,0).getDate();
+
+  for(let day=1;day<=daysInMonth;day++){
+    const value=String(day).padStart(2,'0');
+    const option=document.createElement('option');
+    option.value=value;
+    option.textContent=value;
+    daySelect.appendChild(option);
+  }
+
+  if(previousDay&&Number(previousDay)<=daysInMonth){
+    daySelect.value=previousDay;
+  }
+}
+  $('bookingMonth').addEventListener('change',updateBookingDays);
+$('bookingYear').addEventListener('change',updateBookingDays);
+$('bookingForm').addEventListener('submit',async e=>{e.preventDefault();if(!token){message('bookingMessage','Please log in or create an account before booking.','error');scrollToId('account');return;}if(!selectedBarber||!selectedService){message('bookingMessage','Please select a barber and one of their services first.','error');return;}const body={barber_id:selectedBarber.id,service_id:selectedService.id,booking_date:$('bookingYear').value+'-'+$('bookingMonth').value+'-'+$('bookingDay').value,booking_time:to24Hour($('bookingHour').value,$('bookingMinute').value,$('bookingPeriod').value),address:$('address').value.trim(),payment_method:$('paymentMethod').value};try{const d=await api('/api/bookings',{method:'POST',body:JSON.stringify(body)});if(body.payment_method==='online'){if(!d.razorpay?.key_id){throw new Error('The server did not return Razorpay checkout details. Online payments may not be configured yet.');}const options={key:d.razorpay.key_id,amount:d.razorpay.amount,currency:d.razorpay.currency, name:'CUTZY',description:'CUTZY booking #'+d.booking_id,order_id:d.razorpay.order_id,handler:async function(r){try{await api('/api/payments/verify',{method:'POST',body:JSON.stringify({booking_id:d.booking_id,razorpay_order_id:r.razorpay_order_id,razorpay_payment_id:r.razorpay_payment_id,razorpay_signature:r.razorpay_signature})});message('bookingMessage','Payment verified! Your booking has been created. Booking #'+d.booking_id,'success');loadBookings();}catch(err){message('bookingMessage','Payment was received by checkout but verification needs attention: '+err.message,'error');}},modal:{ondismiss:function(){message('bookingMessage','Checkout closed. Your booking may remain pending until payment is completed. Booking #'+d.booking_id,'error');}}};new Razorpay(options).open();}else{message('bookingMessage','Booking created! Booking #'+d.booking_id+'. Pay cash after the service.','success');loadBookings();} }catch(err){message('bookingMessage',err.message,'error');}});
 async function loadBookings(){if(!token){message('bookingList','Please log in first.');return;}try{const d=await api('/api/bookings');$('history').classList.remove('hidden');const list=d.bookings||[];$('bookingList').innerHTML=list.length?list.map(b=>`<article class="card" style="margin:12px 0"><h3>Booking #${b.id} — ${esc(b.service_name||'Service')}</h3><p>${esc(b.barber_name||'Barber')} · ${esc(b.booking_date)} at ${formatTime(b.booking_time)}</p><p class="muted">${esc(b.address||'')}</p><p>₹${Number(b.total_amount).toFixed(2)} · ${esc(b.payment_method)} · ${esc(b.payment_status||'unpaid')}</p><p class="muted">Booking status: ${esc(b.status)}</p></article>`).join(''):'<p class="muted">You have no bookings yet.</p>';scrollToId('history');}catch(e){message('bookingList',e.message,'error');}}
   function formatTime(time){
   if(!time)return '';
@@ -85,5 +138,5 @@ async function loadBookings(){if(!token){message('bookingList','Please log in fi
   });
 }
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-const today=new Date();$('bookingDate').min=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);refreshAccount();loadBarbers();
+refreshAccount();loadBarbers();loadBookings();
 </script></body></html>
