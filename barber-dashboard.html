@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CUTZY | Barber Dashboard</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#101010;
+  color:#fff;
+}
+
+header{
+  padding:22px 7%;
+  background:#181818;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  border-bottom:1px solid #333;
+}
+
+.logo{
+  font-size:27px;
+  font-weight:900;
+  letter-spacing:2px;
+}
+
+.logo span{color:#c8ff00}
+
+.container{
+  max-width:1100px;
+  margin:35px auto;
+  padding:20px;
+}
+
+.panel{
+  background:#1b1b1b;
+  padding:25px;
+  border-radius:15px;
+  margin-bottom:25px;
+  border:1px solid #333;
+}
+
+h1,h2,h3{margin-top:0}
+
+input{
+  width:100%;
+  padding:14px;
+  margin:9px 0 17px;
+  border-radius:8px;
+  border:1px solid #444;
+  background:#111;
+  color:white;
+}
+
+label{font-size:14px;color:#ccc}
+
+button{
+  background:#c8ff00;
+  color:#111;
+  border:0;
+  padding:12px 19px;
+  border-radius:8px;
+  font-weight:bold;
+  cursor:pointer;
+  margin:5px 5px 5px 0;
+}
+
+button:hover{opacity:.85}
+
+.secondary{
+  background:#333;
+  color:white;
+}
+
+.danger{
+  background:#e53935;
+  color:white;
+}
+
+.accept{background:#c8ff00;color:#111}
+
+.card{
+  background:#242424;
+  border:1px solid #383838;
+  border-radius:12px;
+  padding:18px;
+  margin:14px 0;
+}
+
+.price{
+  color:#c8ff00;
+  font-size:20px;
+  font-weight:bold;
+}
+
+.muted{color:#aaa;font-size:14px}
+
+.success{color:#c8ff00}
+.error{color:#ff6464}
+
+.hidden{display:none!important}
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+  gap:15px;
+}
+
+.status{
+  display:inline-block;
+  padding:6px 10px;
+  background:#333;
+  border-radius:20px;
+  font-size:12px;
+}
+
+#message{margin-top:12px}
+
+@media(max-width:600px){
+  header{padding:18px}
+  .container{padding:12px}
+  .panel{padding:18px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">CUTZY<span>.</span></div>
+  <button id="logoutBtn" class="secondary hidden">Logout</button>
+</header>
+
+<main class="container">
+
+<!-- BARBER LOGIN -->
+
+<section id="loginSection" class="panel">
+  <h1>Barber Login</h1>
+  <p class="muted">Welcome to your CUTZY professional dashboard.</p>
+
+  <form id="loginForm">
+
+    <label>Email address</label>
+    <input type="email" id="email" required placeholder="Enter your registered email">
+
+    <label>Password</label>
+    <input type="password" id="password" required placeholder="Enter your password">
+
+    <button type="submit">Login to Dashboard</button>
+
+  </form>
+
+  <div id="loginMessage" role="status"></div>
+
+  <p class="muted">
+    Not registered yet?
+    <a href="https://steve-005.github.io/cutzy-/barber-register.html"
+       style="color:#c8ff00">Register here</a>
+  </p>
+</section>
+
+
+<!-- BARBER DASHBOARD -->
+
+<section id="dashboard" class="hidden">
+
+  <div class="panel">
+    <h1>Welcome, <span id="barberName"></span>!</h1>
+    <p class="muted">Manage your services and customer bookings.</p>
+    <div id="accountStatus" class="success"></div>
+  </div>
+
+
+  <!-- ADD SERVICES -->
+
+  <div class="panel">
+
+    <h2>My Services</h2>
+    <p class="muted">Add services and set your own prices.</p>
+
+    <form id="serviceForm">
+
+      <label>Service name</label>
+      <input type="text" id="serviceName" required
+             placeholder="Example: Haircut">
+
+      <label>Price (₹)</label>
+      <input type="number" id="servicePrice" required
+             min="1" step="0.01" placeholder="Example: 200">
+
+      <button type="submit">Add Service</button>
+
+    </form>
+
+    <div id="serviceMessage" role="status"></div>
+
+    <div id="serviceList"></div>
+
+  </div>
+
+
+  <!-- BOOKINGS -->
+
+  <div class="panel">
+
+    <h2>Customer Bookings</h2>
+    <p class="muted">View and manage your incoming appointments.</p>
+
+    <button id="refreshBookings" class="secondary">
+      Refresh Bookings
+    </button>
+
+    <div id="bookingList"></div>
+
+  </div>
+
+</section>
+
+</main>
+
+
+<script>
+
+const API = 'https://doorstep-barber-app.takedownmyidfr.workers.dev';
+
+let token = localStorage.getItem('cutzy_barber_token') || '';
+
+let barber = null;
+
+const $ = id => document.getElementById(id);
+
+
+// HTML SAFETY
+
+function esc(value){
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&':'&amp;',
+    '<':'&lt;',
+    '>':'&gt;',
+    '"':'&quot;',
+    "'":'&#39;'
+  })[char]);
+}
+
+
+// API REQUEST
+
+async function api(path, options = {}){
+
+  const headers = {
+    'Content-Type':'application/json',
+    ...(options.headers || {})
+  };
+
+  if(token){
+    headers.Authorization = 'Bearer ' + token;
+  }
+
+  const response = await fetch(API + path,{
+    ...options,
+    headers
+  });
+
+  let data = {};
+
+  try{
+    data = await response.json();
+  }catch{}
+
+  if(!response.ok){
+    throw new Error(data.error || data.message || 'Request failed');
+  }
+
+  return data;
+}
+
+
+// LOGIN
+
+$('loginForm').addEventListener('submit',async function(e){
+
+  e.preventDefault();
+
+  $('loginMessage').textContent = 'Logging in...';
+  $('loginMessage').className = 'muted';
+
+  try{
+
+    const data = await api('/api/barbers/login',{
+      method:'POST',
+      body:JSON.stringify({
+        email:$('email').value.trim(),
+        password:$('password').value
+      })
+    });
+
+    token = data.token;
+
+    localStorage.setItem('cutzy_barber_token',token);
+
+    barber = data.barber;
+
+    await showDashboard();
+
+  }catch(error){
+
+    $('loginMessage').textContent = error.message;
+    $('loginMessage').className = 'error';
+
+  }
+
+});
+
+
+// SHOW DASHBOARD
+
+async function showDashboard(){
+
+  $('loginSection').classList.add('hidden');
+  $('dashboard').classList.remove('hidden');
+  $('logoutBtn').classList.remove('hidden');
+
+  $('barberName').textContent = barber?.name || 'Barber';
+
+  $('accountStatus').textContent = 'Account: Approved';
+
+  await Promise.all([
+    loadServices(),
+    loadBookings()
+  ]);
+
+}
+
+
+// LOAD SERVICES
+
+async function loadServices(){
+
+  try{
+
+    const data = await api('/api/barbers/services');
+
+    const services = data.services || [];
+
+    $('serviceList').innerHTML = services.length
+      ? services.map(service => `
+
+        <div class="card">
+
+          <h3>${esc(service.service_name)}</h3>
+
+          <div class="price">
+            ₹${Number(service.price).toFixed(2)}
+          </div>
+
+          <button
+            data-action="edit"
+            data-id="${Number(service.id)}">
+            Edit
+          </button>
+
+          <button
+            class="danger"
+            data-action="delete"
+            data-id="${Number(service.id)}">
+            Delete
+          </button>
+
+        </div>
+
+      `).join('')
+
+      : '<p class="muted">You have not added any services yet.</p>';
+
+  }catch(error){
+
+    $('serviceList').innerHTML =
+      '<p class="error">'+esc(error.message)+'</p>';
+
+  }
+
+}
+
+
+// ADD SERVICE
+
+$('serviceForm').addEventListener('submit',async function(e){
+
+  e.preventDefault();
+
+  try{
+
+    await api('/api/barbers/services',{
+      method:'POST',
+      body:JSON.stringify({
+        service_name:$('serviceName').value.trim(),
+        price:Number($('servicePrice').value)
+      })
+    });
+
+    $('serviceForm').reset();
+
+    $('serviceMessage').textContent = 'Service added successfully!';
+    $('serviceMessage').className = 'success';
+
+    await loadServices();
+
+  }catch(error){
+
+    $('serviceMessage').textContent = error.message;
+    $('serviceMessage').className = 'error';
+
+  }
+
+});
+
+
+// EDIT OR DELETE SERVICE
+
+$('serviceList').addEventListener('click',async function(e){
+
+  const button = e.target.closest('button[data-action]');
+
+  if(!button)return;
+
+  const id = Number(button.dataset.id);
+
+  const action = button.dataset.action;
+
+  try{
+
+    if(action === 'edit'){
+
+      const name = prompt('Enter the new service name:');
+
+      if(name === null)return;
+
+      const price = prompt('Enter the new price in rupees:');
+
+      if(price === null)return;
+
+      if(!name.trim() || !Number.isFinite(Number(price)) || Number(price) <= 0){
+        alert('Please enter a valid service name and price.');
+        return;
+      }
+
+      await api('/api/barbers/services/'+id,{
+        method:'PUT',
+        body:JSON.stringify({
+          service_name:name.trim(),
+          price:Number(price)
+        })
+      });
+
+      alert('Service updated successfully!');
+
+    }
+
+    if(action === 'delete'){
+
+      if(!confirm('Are you sure you want to delete this service?')){
+        return;
+      }
+
+      await api('/api/barbers/services/'+id,{
+        method:'DELETE'
+      });
+
+      alert('Service deleted successfully!');
+
+    }
+
+    await loadServices();
+
+  }catch(error){
+
+    alert(error.message);
+
+  }
+
+});
+
+
+// LOAD BOOKINGS
+
+async function loadBookings(){
+
+  $('bookingList').innerHTML =
+    '<p class="muted">Loading bookings...</p>';
+
+  try{
+
+    const data = await api('/api/barbers/bookings');
+
+    const bookings = data.bookings || [];
+
+    if(!bookings.length){
+
+      $('bookingList').innerHTML =
+        '<p class="muted">No bookings received yet.</p>';
+
+      return;
+
+    }
+
+    $('bookingList').innerHTML = bookings.map(booking => `
+
+      <div class="card">
+
+        <h3>Booking #${Number(booking.id)}</h3>
+
+        <p><strong>Customer:</strong> ${esc(booking.customer_name)}</p>
+
+        <p><strong>Phone:</strong> ${esc(booking.customer_phone)}</p>
+
+        <p><strong>Service:</strong> ${esc(booking.service_name)}</p>
+
+        <p><strong>Date:</strong> ${esc(booking.booking_date)}</p>
+
+        <p><strong>Time:</strong> ${esc(booking.booking_time)}</p>
+
+        <p><strong>Address:</strong> ${esc(booking.address)}</p>
+
+        <p><strong>Payment:</strong> ${esc(booking.payment_method)}</p>
+
+        <p><strong>Amount:</strong>
+          ₹${Number(booking.total_amount).toFixed(2)}
+        </p>
+
+        <p><strong>Commission:</strong>
+          ₹${Number(booking.commission).toFixed(2)}
+        </p>
+
+        <p><strong>Status:</strong>
+          <span class="status">${esc(booking.status)}</span>
+        </p>
+
+        ${
+          booking.status === 'pending'
+          ? `
+            <button class="accept"
+              data-booking-action="accept"
+              data-id="${Number(booking.id)}">
+              Accept Booking
+            </button>
+
+            <button class="danger"
+              data-booking-action="reject"
+              data-id="${Number(booking.id)}">
+              Reject Booking
+            </button>
+          `
+          : ''
+        }
+
+      </div>
+
+    `).join('');
+
+  }catch(error){
+
+    $('bookingList').innerHTML =
+      '<p class="error">'+esc(error.message)+'</p>';
+
+  }
+
+}
+
+
+// ACCEPT OR REJECT BOOKINGS
+
+$('bookingList').addEventListener('click',async function(e){
+
+  const button = e.target.closest('button[data-booking-action]');
+
+  if(!button)return;
+
+  const id = Number(button.dataset.id);
+
+  const action = button.dataset.bookingAction;
+
+  const label = action === 'accept' ? 'accept' : 'reject';
+
+  if(!confirm('Are you sure you want to '+label+' this booking?')){
+    return;
+  }
+
+  try{
+
+    await api('/api/barbers/bookings/'+id+'/'+action,{
+      method:'PUT'
+    });
+
+    alert('Booking '+action+'ed successfully!');
+
+    await loadBookings();
+
+  }catch(error){
+
+    alert(error.message);
+
+  }
+
+});
+
+
+// REFRESH BOOKINGS
+
+$('refreshBookings').addEventListener('click',loadBookings);
+
+
+// LOGOUT
+
+$('logoutBtn').addEventListener('click',function(){
+
+  token = '';
+
+  barber = null;
+
+  localStorage.removeItem('cutzy_barber_token');
+
+  $('dashboard').classList.add('hidden');
+  $('loginSection').classList.remove('hidden');
+  $('logoutBtn').classList.add('hidden');
+
+  $('loginForm').reset();
+
+  $('loginMessage').textContent = 'You have logged out.';
+
+});
+
+
+// CHECK EXISTING LOGIN
+
+async function init(){
+
+  if(!token)return;
+
+  try{
+
+    const data = await api('/api/barbers/services');
+
+    barber = {
+      name:'Barber'
+    };
+
+    await showDashboard();
+
+  }catch(error){
+
+    token = '';
+
+    localStorage.removeItem('cutzy_barber_token');
+
+  }
+
+}
+
+init();
+
+</script>
+
+</body>
+</html>
