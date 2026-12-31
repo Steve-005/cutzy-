@@ -1,7 +1,11 @@
 const ADMIN_EMAIL = "takedownmyidfr@gmail.com";
 
 const corsHeaders = {
-  "Content-Type": "application/json"
+  "Content-Type": "application/json",
+  "Access-Control-Allow-Origin": "https://steve-005.github.io",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Reset-Secret",
+  "Access-Control-Max-Age": "86400"
 };
 
 function response(data, status = 200) {
@@ -1187,6 +1191,94 @@ if (path === "/api/admin/bookings" && method === "GET") {
     bookings: result.results
   });
 }
+  // ADMIN: COMMISSION REPORTS
+
+  if (path === "/api/admin/commission-reports" && method === "GET") {
+
+    const admin = await authenticate(
+      request,
+      env,
+      "admin"
+    );
+
+    if (!admin) {
+      return response({
+        error: "Admin access required"
+      }, 401);
+    }
+
+    const summary = await env.DB.prepare(`
+      SELECT
+        COUNT(*) AS total_bookings,
+        SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed_bookings,
+        SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected_bookings,
+        COALESCE(SUM(
+          CASE WHEN status = 'completed'
+          THEN commission ELSE 0 END
+        ), 0) AS commission_generated
+      FROM bookings
+    `).first();
+
+    const collected = await env.DB.prepare(`
+      SELECT COALESCE(SUM(st.amount), 0) AS commission_collected
+      FROM settlements st
+      INNER JOIN bookings bk ON bk.id = st.booking_id
+      WHERE st.status IN ('settled', 'verified')
+      AND bk.status = 'completed'
+    `).first();
+
+    const barberReports = await env.DB.prepare(`
+      SELECT
+        br.id AS barber_id,
+        br.name AS barber_name,
+        COUNT(bk.id) AS total_bookings,
+        SUM(CASE WHEN bk.status = 'completed' THEN 1 ELSE 0 END) AS completed_bookings,
+        COALESCE(SUM(
+          CASE WHEN bk.status = 'completed'
+          THEN bk.commission ELSE 0 END
+        ), 0) AS commission_generated,
+
+        COALESCE((
+          SELECT SUM(st.amount)
+          FROM settlements st
+          INNER JOIN bookings sb ON sb.id = st.booking_id
+          WHERE st.barber_id = br.id
+          AND st.status IN ('settled', 'verified')
+          AND sb.status = 'completed'
+        ), 0) AS commission_collected
+
+      FROM barbers br
+      LEFT JOIN bookings bk ON bk.barber_id = br.id
+      GROUP BY br.id, br.name
+      ORDER BY br.name
+    `).all();
+
+    const commissionCollected = Number(
+      collected.commission_collected || 0
+    );
+
+    const reports = barberReports.results.map(barber => ({
+      ...barber,
+      pending_commission:
+        Number(barber.commission_generated || 0) -
+        Number(barber.commission_collected || 0)
+    }));
+
+    return response({
+      success: true,
+      summary: {
+        total_bookings: Number(summary.total_bookings || 0),
+        completed_bookings: Number(summary.completed_bookings || 0),
+        rejected_bookings: Number(summary.rejected_bookings || 0),
+        commission_generated: Number(summary.commission_generated || 0),
+        commission_collected: commissionCollected,
+        pending_commission:
+          Number(summary.commission_generated || 0) -
+          commissionCollected
+      },
+      barberReports: reports
+    });
+  }
   // UNKNOWN API ROUTE
 
   if (path.startsWith("/api/")) {
@@ -1208,6 +1300,14 @@ if (path === "/api/admin/bookings" && method === "GET") {
 
 export default {
   async fetch(request, env) {
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: corsHeaders
+      });
+    }
+
     try {
       return await handle(request, env);
 
