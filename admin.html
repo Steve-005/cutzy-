@@ -71,6 +71,7 @@ th{color:var(--muted)}
 <button onclick="showSection('barbers',this)">Barber Applications</button>
 <button onclick="showSection('bookings',this)">Manage Bookings</button>
 <button onclick="showSection('commissions',this)">Commission Reports</button>
+<button onclick="showSection('settlements',this)">Commission Settlements</button>
 </div>
 </aside><main class="main"><div class="topbar">
 <div>
@@ -225,6 +226,56 @@ Commission collected will remain ₹0 until actual settlements are recorded.
 
 </div>
 </section>
+<!-- COMMISSION SETTLEMENTS -->
+<section id="settlements" class="hidden">
+
+<div class="panel">
+<h2>Commission Settlement Management</h2>
+
+<p>Record commission payments received from barbers.</p>
+
+<label>Select Completed Booking</label>
+<select id="settlementBooking">
+<option value="">Loading available bookings...</option>
+</select>
+
+<label>Amount Received (₹)</label>
+<input type="number" id="settlementAmount" min="1" step="0.01" placeholder="Enter amount">
+
+<button class="refresh" onclick="recordSettlement()">
+Record Settlement
+</button>
+
+<p id="settlementMessage" class="notice"></p>
+
+</div>
+
+<div class="panel">
+<h2>Settlement History</h2>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Settlement ID</th>
+<th>Booking ID</th>
+<th>Barber</th>
+<th>Amount</th>
+<th>Status</th>
+<th>Date</th>
+</tr>
+</thead>
+
+<tbody id="settlementRows">
+<tr>
+<td colspan="6">No settlement records loaded.</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+</div>
+</section>
 
 </main>
 </div><script>
@@ -283,6 +334,7 @@ document.getElementById("overview").classList.toggle("hidden",section!=="overvie
 document.getElementById("barbers").classList.toggle("hidden",section!=="barbers");
 document.getElementById("bookings").classList.toggle("hidden",section!=="bookings");
 document.getElementById("commissions").classList.toggle("hidden",section!=="commissions");
+document.getElementById("settlements").classList.toggle("hidden",section!=="settlements");
 
 document.querySelectorAll(".nav button").forEach(b=>b.classList.remove("active"));
 button.classList.add("active");
@@ -290,6 +342,7 @@ button.classList.add("active");
 if(section==="barbers")loadBarbers();
 if(section==="bookings")loadBookings();
 if(section==="commissions")loadCommissionReports();
+if(section==="settlements")loadSettlements();
 }
 
 async function loadBarbers(){
@@ -553,7 +606,132 @@ message.textContent=err.message;
 
 }
 
-}  
+}
+  async function loadSettlements() {
+  const bookingSelect = document.getElementById("settlementBooking");
+  const historyRows = document.getElementById("settlementRows");
+  const message = document.getElementById("settlementMessage");
+
+  try {
+    const res = await fetch(API + "/api/admin/settlements", {
+      headers: {
+        Authorization: "Bearer " + token
+      }
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || "Unable to load settlements");
+    }
+
+    bookingSelect.innerHTML = "";
+
+    if (data.availableBookings.length === 0) {
+      bookingSelect.innerHTML =
+        '<option value="">No outstanding commissions</option>';
+    } else {
+      bookingSelect.innerHTML =
+        '<option value="">Select a completed booking</option>';
+
+      data.availableBookings.forEach(bk => {
+        const option = document.createElement("option");
+
+        option.value = bk.booking_id;
+        option.textContent =
+          "Booking #" + bk.booking_id +
+          " — " + bk.barber_name +
+          " — Remaining ₹" +
+          Number(bk.remaining_commission).toFixed(2);
+
+        bookingSelect.appendChild(option);
+      });
+    }
+
+    historyRows.innerHTML = "";
+
+    if (data.history.length === 0) {
+      historyRows.innerHTML =
+        '<tr><td colspan="6">No settlement records yet.</td></tr>';
+    } else {
+      data.history.forEach(item => {
+        const row = document.createElement("tr");
+
+        [
+          item.id,
+          item.booking_id,
+          item.barber_name || "Unknown",
+          "₹" + Number(item.amount).toFixed(2),
+          item.status,
+          item.settled_at || item.created_at || "-"
+        ].forEach(value => {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.appendChild(cell);
+        });
+
+        historyRows.appendChild(row);
+      });
+    }
+
+  } catch (error) {
+    message.textContent = error.message;
+    console.error("Settlement loading error:", error);
+  }
+}
+
+
+async function recordSettlement() {
+  const bookingId =
+    document.getElementById("settlementBooking").value;
+
+  const amount =
+    Number(document.getElementById("settlementAmount").value);
+
+  const message =
+    document.getElementById("settlementMessage");
+
+  if (!bookingId) {
+    message.textContent = "Please select a completed booking.";
+    return;
+  }
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    message.textContent = "Please enter a valid amount.";
+    return;
+  }
+
+  try {
+    const res = await fetch(API + "/api/admin/settlements", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token
+      },
+      body: JSON.stringify({
+        booking_id: Number(bookingId),
+        amount: amount
+      })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || "Settlement failed");
+    }
+
+    message.textContent = data.message;
+
+    document.getElementById("settlementAmount").value = "";
+
+    await loadSettlements();
+    await loadCommissionReports();
+
+  } catch (error) {
+    message.textContent = error.message;
+    console.error("Settlement recording error:", error);
+  }
+}
 if(token){
 showDashboard();
 }
