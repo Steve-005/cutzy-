@@ -473,6 +473,87 @@ message.textContent=err.message;
 }
 
 }
+async function loadCommissionReports(){
+
+const rows=document.getElementById("commissionRows");
+const message=document.getElementById("commissionMessage");
+
+rows.innerHTML="<tr><td colspan='6'>Loading reports...</td></tr>";
+message.textContent="";
+
+try{
+
+const res=await fetch(API+"/api/admin/commission-reports",{
+headers:{
+"Authorization":"Bearer "+token
+}
+});
+
+const data=await res.json();
+
+if(res.status===401){
+logout();
+throw new Error("Session expired. Please log in again.");
+}
+
+if(!res.ok){
+throw new Error(data.error || "Could not load commission reports");
+}
+
+const summary=data.summary || {};
+
+document.getElementById("totalBookings").textContent=summary.total_bookings || 0;
+
+document.getElementById("completedBookings").textContent=summary.completed_bookings || 0;
+
+document.getElementById("rejectedBookings").textContent=summary.rejected_bookings || 0;
+
+document.getElementById("commissionGenerated").textContent="₹"+Number(summary.commission_generated || 0).toFixed(2);
+
+document.getElementById("commissionCollected").textContent="₹"+Number(summary.commission_collected || 0).toFixed(2);
+
+document.getElementById("commissionPending").textContent="₹"+Number(summary.pending_commission || 0).toFixed(2);
+
+const reports=data.barberReports || [];
+
+rows.innerHTML="";
+
+if(!reports.length){
+rows.innerHTML="<tr><td colspan='6'>No barber reports found.</td></tr>";
+return;
+}
+
+reports.forEach(barber=>{
+
+const tr=document.createElement("tr");
+
+const values=[
+barber.barber_name,
+barber.total_bookings,
+barber.completed_bookings,
+"₹"+Number(barber.commission_generated || 0).toFixed(2),
+"₹"+Number(barber.commission_collected || 0).toFixed(2),
+"₹"+Number(barber.pending_commission || 0).toFixed(2)
+];
+
+values.forEach(value=>{
+const td=document.createElement("td");
+td.textContent=value ?? "—";
+tr.appendChild(td);
+});
+
+rows.appendChild(tr);
+
+});
+
+}catch(err){
+
+rows.innerHTML="<tr><td colspan='6'>Unable to load commission reports.</td></tr>";
+message.textContent=err.message;
+
+}
+
+}  
 if(token){
 showDashboard();
 }
