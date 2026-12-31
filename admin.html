@@ -69,6 +69,7 @@ th{color:var(--muted)}
 <p style="color:#888;font-size:12px">ADMINISTRATION</p><div class="nav">
 <button class="active" onclick="showSection('overview',this)">Overview</button>
 <button onclick="showSection('barbers',this)">Barber Applications</button>
+<button onclick="showSection('bookings',this)">Manage Bookings</button>
 </div>
 </aside><main class="main"><div class="topbar">
 <div>
@@ -117,7 +118,41 @@ th{color:var(--muted)}
 </div>
 <p id="barberMessage" class="notice"></p>
 </div>
-</section></main>
+</section>
+
+<section id="bookings" class="hidden">
+<div class="panel">
+<h2>Manage Customer Bookings</h2>
+
+<button class="refresh" onclick="loadBookings()">↻ Refresh Bookings</button>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Booking ID</th>
+<th>Customer</th>
+<th>Barber</th>
+<th>Service</th>
+<th>Date</th>
+<th>Time</th>
+<th>Amount</th>
+<th>Commission</th>
+<th>Payment</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody id="bookingRows">
+<tr><td colspan="10">Loading bookings...</td></tr>
+</tbody>
+</table>
+</div>
+
+<p id="bookingMessage" class="notice"></p>
+</div>
+</section>
+
+</main>
 </div><script>
 const API = "https://doorstep-barber-app.takedownmyidfr.workers.dev";
 
@@ -172,11 +207,13 @@ error.textContent=err.message;
 function showSection(section,button){
 document.getElementById("overview").classList.toggle("hidden",section!=="overview");
 document.getElementById("barbers").classList.toggle("hidden",section!=="barbers");
+document.getElementById("bookings").classList.toggle("hidden",section!=="bookings");
 
 document.querySelectorAll(".nav button").forEach(b=>b.classList.remove("active"));
 button.classList.add("active");
 
 if(section==="barbers")loadBarbers();
+if(section==="bookings")loadBookings();
 }
 
 async function loadBarbers(){
@@ -289,6 +326,77 @@ message.textContent=err.message;
 }
 }
 
+async function loadBookings(){
+
+const rows=document.getElementById("bookingRows");
+const message=document.getElementById("bookingMessage");
+
+rows.innerHTML="<tr><td colspan='10'>Loading bookings...</td></tr>";
+message.textContent="";
+
+try{
+
+const res=await fetch(API+"/api/admin/bookings",{
+headers:{
+"Authorization":"Bearer "+token
+}
+});
+
+const data=await res.json();
+
+if(res.status===401){
+logout();
+throw new Error("Session expired. Please log in again.");
+}
+
+if(!res.ok){
+throw new Error(data.error || "Could not load bookings");
+}
+
+const bookings=data.bookings || [];
+
+rows.innerHTML="";
+
+if(!bookings.length){
+rows.innerHTML="<tr><td colspan='10'>No bookings found.</td></tr>";
+return;
+}
+
+bookings.forEach(booking=>{
+
+const tr=document.createElement("tr");
+
+const values=[
+booking.id,
+booking.customer_name,
+booking.barber_name,
+booking.service_name,
+booking.booking_date,
+booking.booking_time,
+"₹"+Number(booking.total_amount || 0).toFixed(2),
+"₹"+Number(booking.commission || 0).toFixed(2),
+booking.payment_method,
+booking.status
+];
+
+values.forEach(value=>{
+const td=document.createElement("td");
+td.textContent=value ?? "—";
+tr.appendChild(td);
+});
+
+rows.appendChild(tr);
+
+});
+
+}catch(err){
+
+rows.innerHTML="<tr><td colspan='10'>Unable to load bookings.</td></tr>";
+message.textContent=err.message;
+
+}
+
+}
 if(token){
 showDashboard();
 }
