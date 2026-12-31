@@ -1142,6 +1142,51 @@ async function handle(request, env) {
     });
   }
 
+ // ADMIN: VIEW ALL BOOKINGS
+
+if (path === "/api/admin/bookings" && method === "GET") {
+  const admin = await authenticate(
+    request,
+    env,
+    "admin"
+  );
+
+  if (!admin) {
+    return response({
+      error: "Admin access required"
+    }, 401);
+  }
+
+  const result = await env.DB.prepare(`
+    SELECT
+      bk.id,
+      bk.customer_id,
+      c.name AS customer_name,
+      c.phone AS customer_phone,
+      bk.barber_id,
+      br.name AS barber_name,
+      bk.service_id,
+      s.name AS service_name,
+      bk.booking_date,
+      bk.booking_time,
+      bk.address,
+      bk.payment_method,
+      bk.status,
+      bk.total_amount,
+      bk.commission,
+      bk.created_at
+    FROM bookings bk
+    LEFT JOIN customers c ON bk.customer_id = c.id
+    LEFT JOIN barbers br ON bk.barber_id = br.id
+    LEFT JOIN services s ON bk.service_id = s.id
+    ORDER BY bk.id DESC
+  `).all();
+
+  return response({
+    success: true,
+    bookings: result.results
+  });
+}
   // UNKNOWN API ROUTE
 
   if (path.startsWith("/api/")) {
