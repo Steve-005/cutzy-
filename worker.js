@@ -1170,7 +1170,7 @@ if (path === "/api/admin/bookings" && method === "GET") {
       bk.barber_id,
       br.name AS barber_name,
       bk.service_id,
-      s.name AS service_name,
+      s.service_name AS service_name,
       bk.booking_date,
       bk.booking_time,
       bk.address,
