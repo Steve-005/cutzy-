@@ -542,23 +542,31 @@ async function loadBookings(){
           <span class="status">${esc(booking.status)}</span>
         </p>
 
-        ${
-          booking.status === 'pending'
-          ? `
-            <button class="accept"
-              data-booking-action="accept"
-              data-id="${Number(booking.id)}">
-              Accept Booking
-            </button>
+      ${
+  booking.status === 'pending'
+  ? `
+    <button class="accept"
+      data-booking-action="accept"
+      data-id="${Number(booking.id)}">
+      Accept Booking
+    </button>
 
-            <button class="danger"
-              data-booking-action="reject"
-              data-id="${Number(booking.id)}">
-              Reject Booking
-            </button>
-          `
-          : ''
-        }
+    <button class="danger"
+      data-booking-action="reject"
+      data-id="${Number(booking.id)}">
+      Reject Booking
+    </button>
+  `
+  : booking.status === 'accepted'
+  ? `
+    <button class="accept"
+      data-booking-action="complete"
+      data-id="${Number(booking.id)}">
+      Complete Booking
+    </button>
+  `
+  : ''
+}
 
       </div>
 
@@ -586,7 +594,11 @@ $('bookingList').addEventListener('click',async function(e){
 
   const action = button.dataset.bookingAction;
 
-  const label = action === 'accept' ? 'accept' : 'reject';
+  const label = action === 'accept'
+  ? 'accept'
+  : action === 'reject'
+  ? 'reject'
+  : 'complete';
 
   if(!confirm('Are you sure you want to '+label+' this booking?')){
     return;
@@ -598,7 +610,7 @@ $('bookingList').addEventListener('click',async function(e){
       method:'PUT'
     });
 
-    alert('Booking '+action+'ed successfully!');
+   alert('Booking '+(action === 'complete' ? 'completed' : action+'ed')+' successfully!');
 
     await loadBookings();
 
