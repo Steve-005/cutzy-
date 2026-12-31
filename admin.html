@@ -70,6 +70,7 @@ th{color:var(--muted)}
 <button class="active" onclick="showSection('overview',this)">Overview</button>
 <button onclick="showSection('barbers',this)">Barber Applications</button>
 <button onclick="showSection('bookings',this)">Manage Bookings</button>
+<button onclick="showSection('commissions',this)">Commission Reports</button>
 </div>
 </aside><main class="main"><div class="topbar">
 <div>
@@ -151,6 +152,79 @@ th{color:var(--muted)}
 <p id="bookingMessage" class="notice"></p>
 </div>
 </section>
+  <!-- COMMISSION REPORTS -->
+<section id="commissions" class="hidden">
+
+<div class="stats">
+
+<div class="stat">
+<p>Total Bookings</p>
+<h2 id="totalBookings">0</h2>
+</div>
+
+<div class="stat">
+<p>Completed Bookings</p>
+<h2 id="completedBookings">0</h2>
+</div>
+
+<div class="stat">
+<p>Rejected Bookings</p>
+<h2 id="rejectedBookings">0</h2>
+</div>
+
+<div class="stat">
+<p>Total Commission Generated</p>
+<h2 id="commissionGenerated">₹0.00</h2>
+</div>
+
+<div class="stat">
+<p>Commission Collected</p>
+<h2 id="commissionCollected">₹0.00</h2>
+</div>
+
+<div class="stat">
+<p>Pending Commission</p>
+<h2 id="commissionPending">₹0.00</h2>
+</div>
+
+</div>
+
+<div class="panel">
+<h2>Barber-wise Commission Reports</h2>
+
+<button class="refresh" onclick="loadCommissionReports()">
+↻ Refresh Reports
+</button>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Barber</th>
+<th>Total Bookings</th>
+<th>Completed Bookings</th>
+<th>Commission Generated</th>
+<th>Commission Collected</th>
+<th>Pending Commission</th>
+</tr>
+</thead>
+
+<tbody id="commissionRows">
+<tr>
+<td colspan="6">Loading reports...</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<p class="notice">
+Commission collected will remain ₹0 until actual settlements are recorded.
+</p>
+
+<p id="commissionMessage" class="notice"></p>
+
+</div>
+</section>
 
 </main>
 </div><script>
@@ -208,12 +282,14 @@ function showSection(section,button){
 document.getElementById("overview").classList.toggle("hidden",section!=="overview");
 document.getElementById("barbers").classList.toggle("hidden",section!=="barbers");
 document.getElementById("bookings").classList.toggle("hidden",section!=="bookings");
+document.getElementById("commissions").classList.toggle("hidden",section!=="commissions");
 
 document.querySelectorAll(".nav button").forEach(b=>b.classList.remove("active"));
 button.classList.add("active");
 
 if(section==="barbers")loadBarbers();
 if(section==="bookings")loadBookings();
+if(section==="commissions")loadCommissionReports();
 }
 
 async function loadBarbers(){
