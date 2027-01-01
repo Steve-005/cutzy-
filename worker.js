@@ -1279,6 +1279,87 @@ if (path === "/api/admin/bookings" && method === "GET") {
       barberReports: reports
     });
   }
+  // BARBER PAYMENT SUMMARY
+
+if (
+  path === "/api/barbers/payment-summary" &&
+  method === "GET"
+) {
+
+  const barber = await authenticate(
+    request,
+    env,
+    "barber"
+  );
+
+  if (!barber) {
+    return response({
+      success: false,
+      error: "Barber authentication required"
+    }, 401);
+  }
+
+  // TOTAL COMMISSION FROM COMPLETED BOOKINGS
+
+  const commissionResult = await env.DB.prepare(`
+    SELECT COALESCE(SUM(commission), 0) AS total_commission
+    FROM bookings
+    WHERE barber_id = ?
+    AND status = 'completed'
+  `).bind(barber.user_id).first();
+
+  // TOTAL COMMISSION ALREADY PAID
+
+  const paidResult = await env.DB.prepare(`
+    SELECT COALESCE(SUM(st.amount), 0) AS amount_paid
+    FROM settlements st
+    INNER JOIN bookings bk
+      ON bk.id = st.booking_id
+    WHERE st.barber_id = ?
+    AND st.settlement_type = 'commission'
+    AND st.status IN ('settled', 'verified')
+    AND bk.status = 'completed'
+  `).bind(barber.user_id).first();
+
+  // SETTLEMENT HISTORY
+
+  const historyResult = await env.DB.prepare(`
+    SELECT
+      st.id,
+      st.booking_id,
+      st.amount,
+      st.status,
+      st.settled_at,
+      st.created_at
+    FROM settlements st
+    INNER JOIN bookings bk
+      ON bk.id = st.booking_id
+    WHERE st.barber_id = ?
+    AND st.settlement_type = 'commission'
+    AND bk.status = 'completed'
+    ORDER BY st.id DESC
+  `).bind(barber.user_id).all();
+
+  const totalCommission = Number(
+    commissionResult.total_commission || 0
+  );
+
+  const amountPaid = Number(
+    paidResult.amount_paid || 0
+  );
+
+  const remainingBalance =
+    totalCommission - amountPaid;
+
+  return response({
+    success: true,
+    totalCommission,
+    amountPaid,
+    remainingBalance,
+    history: historyResult.results
+  });
+
+}
   // UNKNOWN API ROUTE
 
   if (path.startsWith("/api/")) {
