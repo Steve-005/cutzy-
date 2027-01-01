@@ -206,6 +206,46 @@ button:hover{opacity:.85}
   </div>
 
 
+    <!-- PAYMENT & EARNINGS -->
+
+  <div class="panel">
+
+    <h2>Payment & Earnings 💰</h2>
+
+    <p class="muted">
+      Track your commission, payments and remaining balance.
+    </p>
+
+    <button id="refreshPayments" class="secondary">
+      Refresh Payments
+    </button>
+
+    <div class="grid">
+
+      <div class="card">
+        <p class="muted">Total Commission</p>
+        <div class="price" id="totalCommission">₹0.00</div>
+      </div>
+
+      <div class="card">
+        <p class="muted">Amount Paid</p>
+        <div class="price" id="amountPaid">₹0.00</div>
+      </div>
+
+      <div class="card">
+        <p class="muted">Remaining Balance</p>
+        <div class="price" id="remainingBalance">₹0.00</div>
+      </div>
+
+    </div>
+
+    <h3>Settlement History</h3>
+
+    <div id="paymentHistory">
+      <p class="muted">Payment history will appear here.</p>
+    </div>
+
+  </div>
   <!-- BOOKINGS -->
 
   <div class="panel">
@@ -333,7 +373,8 @@ async function showDashboard(){
 
   await Promise.all([
     loadServices(),
-    loadBookings()
+    loadBookings(),
+    loadPaymentSummary()
   ]);
 
 }
@@ -487,7 +528,58 @@ $('serviceList').addEventListener('click',async function(e){
 
 });
 
+// LOAD PAYMENT SUMMARY
 
+async function loadPaymentSummary() {
+
+  const historyBox = $('paymentHistory');
+
+  historyBox.innerHTML = '<p class="muted">Loading payment history...</p>';
+
+  try {
+
+    const data = await api('/api/barbers/payment-summary');
+
+    if (!data.success) {
+      throw new Error(data.error || 'Unable to load payment summary');
+    }
+
+    $('totalCommission').textContent =
+      '₹' + Number(data.totalCommission || 0).toFixed(2);
+
+    $('amountPaid').textContent =
+      '₹' + Number(data.amountPaid || 0).toFixed(2);
+
+    $('remainingBalance').textContent =
+      '₹' + Number(data.remainingBalance || 0).toFixed(2);
+
+    if (!data.history || data.history.length === 0) {
+
+      historyBox.innerHTML =
+        '<p class="muted">No settlements recorded yet.</p>';
+
+      return;
+    }
+
+    historyBox.innerHTML = data.history.map(item => `
+      <div class="card">
+        <p><strong>Settlement ID:</strong> ${esc(item.id)}</p>
+        <p><strong>Booking ID:</strong> ${esc(item.booking_id)}</p>
+        <p><strong>Amount:</strong> ₹${Number(item.amount || 0).toFixed(2)}</p>
+        <p><strong>Status:</strong> ${esc(item.status)}</p>
+        <p><strong>Date:</strong> ${esc(item.settled_at || item.created_at || 'Date unavailable')}</p>
+      </div>
+    `).join('');
+
+  } catch (error) {
+
+    historyBox.innerHTML =
+      `<p class="error">${esc(error.message)}</p>`;
+
+  }
+
+}
+  
 // LOAD BOOKINGS
 
 async function loadBookings(){
@@ -626,7 +718,10 @@ $('bookingList').addEventListener('click',async function(e){
 // REFRESH BOOKINGS
 
 $('refreshBookings').addEventListener('click',loadBookings);
+  
+// REFRESH PAYMENTS
 
+$('refreshPayments').addEventListener('click', loadPaymentSummary);
 
 // LOGOUT
 
