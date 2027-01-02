@@ -14,7 +14,8 @@
 <section class="panel" id="account"><h2>Your CUTZY account</h2><p class="muted">Create an account or log in to make and manage bookings. Password must be at least 12 characters.</p><div id="loggedIn" class="hidden"><p id="welcome"></p><div class="actions"><button onclick="loadBookings()">My bookings</button><button class="secondary" onclick="logout()">Log out</button></div></div>
 <div id="authForms" class="grid"><div class="card"><h3>Login</h3><form id="loginForm"><label>Phone number or email</label><input name="identifier" required><label>Password</label><input name="password" type="password" required><button type="submit">Login</button></form></div><div class="card"><h3>Create account</h3><form id="registerForm"><label>Full name</label><input name="name" required minlength="2"><label>Phone number</label><input name="phone" required inputmode="tel" placeholder="10-digit number"><label>Email (optional)</label><input name="email" type="email"><label>Password (12+ characters)</label><input name="password" type="password" minlength="12" required><button type="submit">Create account</button></form></div></div><div id="authMessage" aria-live="polite"></div></section>
 <section class="panel" id="booking"><h2>1. Choose your barber</h2><p class="muted">Only approved CUTZY barbers are shown here.</p><div id="barbers" class="grid"><p class="muted">Loading barbers…</p></div><h2 style="margin-top:28px">2. Choose a service</h2><div id="services" class="grid"><p class="muted">Choose a barber to see their services.</p></div>
-<h2 style="margin-top:28px">3. Schedule your visit</h2><form id="bookingForm"><div class="row"><div><label>Booking date</label><div style="display:flex;gap:8px;">
+<h2 style="margin-top:28px">3. Schedule your visit</h2>
+      <div id="bookingMessage" class="notice" aria-live="polite"></div><form id="bookingForm"><div class="row"><div><label>Booking date</label><div style="display:flex;gap:8px;">
       <select id="bookingYear" required>
     <option value="">Year</option>
     <option value="2026">2026</option>
@@ -72,7 +73,7 @@
     <option value="AM">AM</option>
     <option value="PM">PM</option>
   </select>
-</div></div></div><label>Full doorstep address</label><textarea id="address" required placeholder="House / flat, street, area, city, PIN code"></textarea><label>Payment method</label><select id="paymentMethod" required><option value="cash">Cash after service</option><option value="online">Pay online (Razorpay)</option></select><p class="muted">Your final price is the selected barber's service price. CUTZY's platform commission is handled separately.</p><button type="submit">Confirm booking</button></form><div id="bookingMessage" aria-live="polite"></div></section>
+</div></div></div><label>Full doorstep address</label><textarea id="address" required placeholder="House / flat, street, area, city, PIN code"></textarea><label>Payment method</label><select id="paymentMethod" required><option value="cash">Cash after service</option><option value="online">Pay online (Razorpay)</option></select><p class="muted">Your final price is the selected barber's service price. CUTZY's platform commission is handled separately.</p><button type="submit">Confirm booking</button>
 <section class="panel hidden" id="history"><h2>My bookings</h2><div id="bookingList"></div></section>
 </main><footer><div class="logo">CUTZY.</div><p>Good Grooming. Great Convenience.</p><p>© 2026 CUTZY. All rights reserved.</p></footer>
 <script>
