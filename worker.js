@@ -1105,6 +1105,49 @@ async function handle(request, env) {
       message: "Booking rejected successfully"
     });
   }
+
+// COMPLETE BOOKING
+if (
+  path.match(/^\/api\/barbers\/bookings\/\d+\/complete$/) &&
+  method === "PUT"
+) {
+
+  const barber = await authenticate(
+    request,
+    env,
+    "barber"
+  );
+
+  if (!barber) {
+    return response({
+      error: "Barber authentication required"
+    }, 401);
+  }
+
+  const bookingId = Number(path.split("/")[4]);
+
+  const result = await env.DB.prepare(`
+    UPDATE bookings
+    SET status = 'completed'
+    WHERE id = ?
+    AND barber_id = ?
+    AND status = 'accepted'
+  `).bind(
+    bookingId,
+    barber.user_id
+  ).run();
+
+  if (!result.meta.changes) {
+    return response({
+      error: "Accepted booking not found"
+    }, 404);
+  }
+
+  return response({
+    success: true,
+    message: "Booking completed successfully"
+  });
+}
   // CUSTOMER BOOKING HISTORY
   if (path === "/api/bookings" && method === "GET") {
 
